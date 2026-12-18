@@ -1,0 +1,111 @@
+// Tirion headless runs for the Fixer. Flags and the result-json fields were checked with
+// `tirion --help` and a probe run (schema_version 1: exit_code, exit_classification,
+// outcome.status, stop_reason, final_text, permissions.denied, usage.turn.provider_requests).
+import { existsSync, readFileSync } from "node:fs";
+
+// Documented exit codes (tirion --help).
+export const EXIT = Object.freeze({ OK: 0, FAILED: 1, USAGE: 2, NOT_FOUND: 3, CONNECTION_LOST: 75, SIGINT: 130, SIGTERM: 143 });
+
+const LIMIT_TEXT = /rate[\s_-]?limit|usage[\s_-]?limit|quota|too many requests|\b429\b|overloaded|credit balance/i;
+
+const BASE_BACKOFF_MS = 60_000;
+const MAX_BACKOFF_MS = 30 * 60_000;
+
+export function backoffMs(pauseCount) {
+  return Math.min(BASE_BACKOFF_MS * 2 ** Math.max(0, pauseCount), MAX_BACKOFF_MS);
+}
+
+export function buildTirionArgs({ cwd, promptFile, resultFile, answerFile, model, timeoutSeconds, outputSchemaFile }) {
+  const args = [
+    "-C", cwd,
+    "--prompt", `@${promptFile}`,
+    "--mode", "build",
+    "--access", "workspace",
+    "--prompt-permission-mode", "fail-on-ask",
+    "--format", "result-json",
+    "--result-file", resultFile,
+    "-o", answerFile,
+    "--timeout", String(timeoutSeconds),
+    "--quiet",
+  ];
+  if (model) args.push("--build-base-model", model);
+  if (outputSchemaFile) args.push("--output-schema", `@${outputSchemaFile}`);
+  return args;
+}
+
+// Maps an exit code plus the result file onto what the Fixer does next:
+//   continue           the fix ran; check the diff and tests
+//   pause              usage/rate limit or lost connection: back off, task is NOT failed
+//   rerun              interrupted (SIGINT/SIGTERM/timeout): reset the clone and run again
+//   abort              our own bug (bad flags, missing thing): stop the night, fix the code
+//   needs_human_review anything else
+export function classifyTirionRun({ exitCode, result = null, stderr = "" }) {
+  const signals = [result?.exit_classification, result?.outcome?.status, result?.stop_reason, result?.outcome?.error, stderr]
+    .filter(Boolean)
+    .map(String)
+    .join(" \n ");
+
+  if (exitCode === EXIT.CONNECTION_LOST) return { action: "pause", kind: "connection_lost" };
+  if (exitCode !== EXIT.OK && LIMIT_TEXT.test(signals)) return { action: "pause", kind: "usage_limit" };
+  if (exitCode === EXIT.SIGINT || exitCode === EXIT.SIGTERM) return { action: "rerun", kind: "interrupted" };
+  if (exitCode === EXIT.USAGE || exitCode === EXIT.NOT_FOUND) return { action: "abort", kind: "invocation_error" };
+  if (exitCode === EXIT.OK) {
+    if (result && result.exit_classification && result.exit_classification !== "success") {
+      return { action: "needs_human_review", kind: "unexpected_classification" };
+    }
+    return { action: "continue", kind: "success" };
+  }
+  if (result?.permissions?.denied > 0) return { action: "needs_human_review", kind: "permission_denied" };
+  return { action: "needs_human_review", kind: "failed" };
+}
+
+// Reads the answer from final_text. With an output schema the answer is JSON.
+export function parseAnswer(result, { json = false } = {}) {
+  const text = result?.final_text ?? "";
+  if (!json) return text;
+  try {
+    return JSON.parse(text);
+  } catch {
+    const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
+    if (fenced) {
+      try {
+        return JSON.parse(fenced[1]);
+      } catch {
+        /* fall through */
+      }
+    }
+    return null;
+  }
+}
+
+export function readResultFile(file, read = (f) => readFileSync(f, "utf8"), exists = existsSync) {
+  if (!exists(file)) return null;
+  try {
+    return JSON.parse(read(file));
+  } catch {
+    return null;
+  }
+}
+
+export function createTirionClient({ bin = "tirion", model, timeoutSeconds = 900, exec, readResult = readResultFile }) {
+  if (typeof exec !== "function") throw new Error("tirion: exec is required");
+
+  async function run({ cwd, promptFile, resultFile, answerFile, outputSchemaFile }) {
+    const args = buildTirionArgs({ cwd, promptFile, resultFile, answerFile, model, timeoutSeconds, outputSchemaFile });
+    // A little longer than --timeout so Tirion can write its own terminal record first.
+    const res = await exec(bin, args, { timeoutMs: (timeoutSeconds + 60) * 1000 });
+    const exitCode = res.timedOut ? EXIT.SIGTERM : res.code;
+    const result = readResult(resultFile);
+    const verdict = classifyTirionRun({ exitCode, result, stderr: res.stderr });
+    return {
+      exitCode,
+      ...verdict,
+      result,
+      answer: parseAnswer(result, { json: Boolean(outputSchemaFile) }),
+      sessionId: result?.session_id ?? null,
+      servedModel: result?.usage?.turn?.provider_requests?.at(-1)?.served_model ?? null,
+    };
+  }
+
+  return { run };
+}
