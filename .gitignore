@@ -1,6 +1,13 @@
+# Night Crew: target clone and per-run scratch stay local;
+# runs/*.log and runs/reports/ are committed (re-included below).
+work/
+runs/tasks/
+runs/state/
+
 # Logs
 logs
 *.log
+!runs/*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

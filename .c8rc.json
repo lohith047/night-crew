@@ -1,0 +1,8 @@
+{
+  "all": true,
+  "include": ["src/**/*.mjs"],
+  "reporter": ["text", "lcov"],
+  "report-dir": "coverage",
+  "check-coverage": true,
+  "lines": 80
+}
