@@ -23,6 +23,7 @@ test("loads a valid config with defaults", () => {
   assert.deepEqual(c.autoMergeTiers, ["T1"]);
   assert.equal(c.tirion.model, "claude-sonnet-5-5");
   assert.equal(c.tirion.timeoutSeconds, 900);
+  assert.equal(loadConfig({ ...base, SONAR_HOST_URL: "https://sonar.example//" }, { root }).sonar.hostUrl, "https://sonar.example");
 });
 
 test("refuses the upstream repo, case-insensitively", () => {

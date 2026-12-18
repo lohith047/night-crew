@@ -59,6 +59,17 @@ export function classifyTirionRun({ exitCode, result = null, stderr = "" }) {
   return { action: "needs_human_review", kind: "failed" };
 }
 
+// Body of the first ``` fence (an optional language tag on the opening line is skipped), or null.
+function fencedBlock(text) {
+  const open = text.indexOf("```");
+  if (open === -1) return null;
+  const lineEnd = text.indexOf("\n", open);
+  if (lineEnd === -1) return null;
+  const close = text.indexOf("```", lineEnd);
+  if (close === -1) return null;
+  return text.slice(lineEnd + 1, close);
+}
+
 // Reads the answer from final_text. With an output schema the answer is JSON.
 export function parseAnswer(result, { json = false } = {}) {
   const text = result?.final_text ?? "";
@@ -66,10 +77,10 @@ export function parseAnswer(result, { json = false } = {}) {
   try {
     return JSON.parse(text);
   } catch {
-    const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
-    if (fenced) {
+    const fenced = fencedBlock(text);
+    if (fenced !== null) {
       try {
-        return JSON.parse(fenced[1]);
+        return JSON.parse(fenced);
       } catch {
         /* fall through */
       }

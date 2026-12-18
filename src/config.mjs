@@ -29,6 +29,12 @@ export function parseAutoMergeTiers(value, errors = []) {
   return [...new Set(tiers)];
 }
 
+function stripTrailingSlashes(url) {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") end -= 1;
+  return url.slice(0, end);
+}
+
 function positiveInt(value, fallback, name, errors) {
   if (value === undefined || value === "") return fallback;
   const n = Number(value);
@@ -66,7 +72,7 @@ export function loadConfig(env = process.env, { root = process.cwd() } = {}) {
     github: { token: need("GH_TOKEN"), targetRepo, upstreamRepo, baseBranch: need("BASE_BRANCH") },
     git: { workRoot, cloneDir },
     sonar: {
-      hostUrl: (get("SONAR_HOST_URL") || "https://sonarcloud.io").replace(/\/+$/, ""),
+      hostUrl: stripTrailingSlashes(get("SONAR_HOST_URL") || "https://sonarcloud.io"),
       token: get("SONAR_TOKEN"),
       org: need("SONAR_ORG"),
       projectKey: need("SONAR_PROJECT_KEY"),
