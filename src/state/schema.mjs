@@ -159,6 +159,8 @@ export const TASK_SCHEMA = {
     pauseCount: { type: "integer", minimum: 0 },
     commentPosted: { type: "boolean" },
     tirionRuns: { type: "integer", minimum: 0 },
+    // Set while the task is parked for a Claude-plan limit.
+    pausedUntil: optStr,
     // The commit the fork's tests last passed on (pre-commit hook, or an explicit run after a rebase).
     testedSha: optStr,
     // Auto-merge record: { prNumber, mergedAt, headSha }.
@@ -239,6 +241,12 @@ export const STATE_SCHEMA = {
     metrics: { type: "object", additionalProperties: { type: "integer", minimum: 0 } },
     // Patrol timers: { lastScoutAt, lastHeartbeatAt }.
     patrol: { type: "object" },
+    // The Claude-plan limit in force: { kind, resetsAt, until, taskId }; null when none.
+    claudePause: { type: ["object", "null"] },
+    // Every plan limit hit tonight: { kind, at, resetsAt, until, taskId, deferred }.
+    claudePauses: { type: "array", items: { type: "object" } },
+    // Morning report record: { generatedAt, narrative, files, discordPostedAt }.
+    report: { type: ["object", "null"] },
   },
 };
 

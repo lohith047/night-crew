@@ -11,7 +11,7 @@ import { createFixerTools, fixerAgent } from "../agents/fixer.mjs";
 import { registerAll } from "../agents/scout.mjs";
 import { createVerifierTools, giveUpWith, verifierAgents } from "../agents/verifier.mjs";
 import { autoMerge } from "./patrol.mjs";
-import { bump, createTaskHandle, isTerminal } from "./task-handle.mjs";
+import { bump, createTaskHandle, isSettled, isTerminal } from "./task-handle.mjs";
 
 const AGENT_RETRY = { maxAttempts: 3, backoffMs: 20_000, backoffFactor: 2 };
 // An edge condition that never holds: verify_1 reaches fix_2 only through a routed handoff.
@@ -20,6 +20,8 @@ const ONLY_BY_HANDOFF = { path: "output.__handoff_only__", exists: true };
 // Decides the task's final status from saved state alone; the model never decides counts or outcomes here.
 export async function finalizeTask(ctx, handle) {
   const task = handle.get();
+  // Parked for a Claude-plan limit: not finished; the night loop restarts it after the reset.
+  if (task.status === "paused") return { status: "paused", reason: task.reason ?? null };
   if (!isTerminal(task)) {
     if (task.gate?.status === "OK" && task.gate.commitSha === task.commitSha) {
       const pr = await ctx.clients.github.findPrForBranch(task.branch, { state: "open" });
@@ -131,7 +133,7 @@ export async function runTask(ctx, taskId, { verifierOptions } = {}) {
   if (out.status !== "succeeded") {
     const failed = out.steps.findLast((s) => s.status === "failed");
     const why = `workflow ${out.status}${failed ? ` at ${failed.nodeId}: ${failed.error ?? "error"}` : ""}`;
-    if (!isTerminal(handle.get())) handle.finish("crew", "needs_human_review", why);
+    if (!isSettled(handle.get())) handle.finish("crew", "needs_human_review", why);
     handle.log("crew", "WORKFLOW_FAILED", why);
   }
   const final = handle.get();

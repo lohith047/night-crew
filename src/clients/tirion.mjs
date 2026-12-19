@@ -15,6 +15,32 @@ export function backoffMs(pauseCount) {
   return Math.min(BASE_BACKOFF_MS * 2 ** Math.max(0, pauseCount), MAX_BACKOFF_MS);
 }
 
+// The Claude-plan limit record: `usage_limit_reached` plus
+// `claude_limit: { kind, resets_at, resets_in_seconds }` (seen live as kind "five_hour"). Where the
+// object sits in the result file is not documented, so it is looked for anywhere in it.
+function findKey(value, key, depth = 0) {
+  if (!value || typeof value !== "object" || depth > 6) return undefined;
+  if (Object.hasOwn(value, key)) return value[key];
+  for (const child of Object.values(value)) {
+    const found = findKey(child, key, depth + 1);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+// { kind, resetsAt (ISO), resetsInSeconds } or null. `nowMs` turns resets_in_seconds into a time when
+// resets_at is missing.
+export function claudeLimitOf(result, { stderr = "", nowMs = Date.now() } = {}) {
+  const limit = findKey(result, "claude_limit");
+  const reached = /usage_limit_reached/.test(`${JSON.stringify(result ?? {})}\n${stderr}`);
+  if (!reached && !(limit && typeof limit === "object")) return null;
+  const kind = typeof limit?.kind === "string" ? limit.kind : "unknown";
+  const seconds = Number(limit?.resets_in_seconds);
+  let resetsAt = typeof limit?.resets_at === "string" && !Number.isNaN(Date.parse(limit.resets_at)) ? new Date(limit.resets_at).toISOString() : null;
+  if (!resetsAt && Number.isFinite(seconds)) resetsAt = new Date(nowMs + seconds * 1000).toISOString();
+  return { kind, resetsAt, resetsInSeconds: Number.isFinite(seconds) ? seconds : null };
+}
+
 export function buildTirionArgs({ cwd, promptFile, resultFile, answerFile, model, timeoutSeconds, outputSchemaFile }) {
   const args = [
     "-C", cwd,
@@ -100,7 +126,7 @@ export function readResultFile(file, read = (f) => readFileSync(f, "utf8"), exis
   }
 }
 
-export function createTirionClient({ bin = "tirion", model, timeoutSeconds = 900, exec, readResult = readResultFile }) {
+export function createTirionClient({ bin = "tirion", model, timeoutSeconds = 900, exec, readResult = readResultFile, now = () => Date.now() }) {
   if (typeof exec !== "function") throw new Error("tirion: exec is required");
 
   // jsonAnswer: parse the final text as JSON even without --output-schema (routes such as
@@ -111,8 +137,11 @@ export function createTirionClient({ bin = "tirion", model, timeoutSeconds = 900
     const res = await exec(bin, args, { timeoutMs: (timeoutSeconds + 60) * 1000 });
     const exitCode = res.timedOut ? EXIT.SIGTERM : res.code;
     const result = readResult(resultFile);
-    const verdict = classifyTirionRun({ exitCode, result, stderr: res.stderr });
+    const limit = exitCode === EXIT.OK ? null : claudeLimitOf(result, { stderr: res.stderr, nowMs: now() });
+    // A plan limit is a pause even when its text would not match LIMIT_TEXT.
+    const verdict = limit ? { action: "pause", kind: "usage_limit" } : classifyTirionRun({ exitCode, result, stderr: res.stderr });
     return {
+      limit,
       exitCode,
       ...verdict,
       result,

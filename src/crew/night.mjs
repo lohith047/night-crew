@@ -1,16 +1,35 @@
 // One night: find or start the night's state, scout, run every runnable task, then patrol until the
 // night window closes, then record the end counts. Safe to restart at any point; finished work is
 // read from state, not redone.
-import { readdirSync } from "node:fs";
+import { readdirSync, renameSync } from "node:fs";
+import { join } from "node:path";
 import { baselineFrom, runScout } from "../agents/scout.mjs";
 import { nightIdFor } from "../state/log.mjs";
 import { createNightState } from "../state/schema.mjs";
 import { formatNumbers, nightNumbers } from "./metrics.mjs";
-import { patrolOnce } from "./patrol.mjs";
+import { heartbeatIfDue, patrolOnce } from "./patrol.mjs";
 import { bump, createTaskHandle } from "./task-handle.mjs";
 import { runTask } from "./workflow.mjs";
 
 export const PATROL_POLL_MS = 60_000;
+export const HEARTBEAT_TICK_MS = 30_000;
+
+// The heartbeat runs on its own timer, so it keeps its 10-minute beat while a long task (Tirion, the
+// fork's tests, a gate wait) holds the main loop. Store writes are synchronous, so a beat can never
+// interleave with a task's save. Returns a stop function.
+export function startHeartbeat(ctx, tickMs = ctx.heartbeatTickMs ?? HEARTBEAT_TICK_MS) {
+  const beat = () => {
+    try {
+      heartbeatIfDue(ctx);
+    } catch (err) {
+      ctx.logger.log({ agent: "crew", event: "HEARTBEAT_FAILED", msg: String(err.message).slice(0, 200) });
+    }
+  };
+  beat();
+  const id = setInterval(beat, tickMs);
+  id.unref?.();
+  return () => clearInterval(id);
+}
 const RUNNABLE = new Set(["queued", "blocked", "in_progress", "paused"]);
 
 // The newest night whose phase is not done, else a new night id for `now`.
@@ -27,6 +46,16 @@ export function pickNightId(stateDir, now, readState) {
     if (state && state.phase !== "done" && state.phase !== "reporting") return { nightId: id, resumed: true };
   }
   return { nightId: nightIdFor(now), resumed: false };
+}
+
+// The newest night with saved state (for `report` without --night), or null.
+export function latestNightId(stateDir) {
+  try {
+    const ids = readdirSync(stateDir).filter((f) => /^night-\d{4}-\d{2}-\d{2}\.json$/.test(f)).map((f) => f.slice(6, 16)).sort();
+    return ids.at(-1) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 // Starts, resumes or reopens the night's state. Returns false when the night is already over.
@@ -74,7 +103,25 @@ function openNight(ctx, log) {
 export async function runRunnableTasks(ctx, { verifierOptions } = {}) {
   const log = (event, msg) => ctx.logger.log({ agent: "crew", event, msg });
   let ran = false;
+  const pause = ctx.store.load().claudePause;
+  if (pause) {
+    // Claude-plan limit: no Tirion work until the reset; the caller keeps patrolling meanwhile.
+    if (ctx.now() < new Date(pause.until)) return false;
+    ctx.store.update((s) => {
+      s.claudePause = null;
+      for (const t of s.tasks) {
+        if (t.status === "paused" && t.pausedUntil) {
+          t.status = "queued";
+          t.pausedUntil = null;
+          t.reason = null;
+        }
+      }
+    });
+    log("USAGE_LIMIT_OVER", `Claude plan ${pause.kind} limit reset at ${pause.resetsAt}; resuming Tirion work`);
+  }
   for (const { id } of ctx.store.load().tasks) {
+    // A task that just hit the plan limit stops the rest of this pass.
+    if (ctx.store.load().claudePause) break;
     const handle = createTaskHandle(ctx, id);
     const task = handle.get();
     if (!RUNNABLE.has(task.status)) continue;
@@ -137,7 +184,17 @@ export async function runNight(ctx, { tiers = ["T1", "T2", "T3"], limit = Infini
   if (!openNight(ctx, log)) return ctx.store.load();
 
   await ctx.clients.github.assertTarget({ baseBranch: ctx.config.github.baseBranch });
+  const stopHeartbeat = startHeartbeat(ctx);
+  try {
+    await workNight(ctx, log, { tiers, limit, verifierOptions, pollMs });
+  } finally {
+    stopHeartbeat();
+  }
+  await wrapUp(ctx, log);
+  return ctx.store.load();
+}
 
+async function workNight(ctx, log, { tiers, limit, verifierOptions, pollMs }) {
   if (ctx.store.load().phase === "scouting") {
     ctx.store.update((s) => {
       s.patrol = { ...s.patrol, lastScoutAt: ctx.now().toISOString() };
@@ -160,9 +217,29 @@ export async function runNight(ctx, { tiers = ["T1", "T2", "T3"], limit = Infini
     await ctx.sleep(Math.max(0, Math.min(pollMs, ctx.windowEnd - ctx.now())));
     if (ctx.now() >= ctx.windowEnd) break;
   }
+}
 
-  await wrapUp(ctx, log);
-  return ctx.store.load();
+// `night` starts a fresh night: today's state file, and any earlier unfinished night, are renamed
+// aside (never deleted) so the next worker records a new baseline and start time.
+export function archiveNights(stateDir, nightId, { now = new Date(), readState }) {
+  const stamp = now.toISOString().replace(/[:.]/g, "-");
+  const moved = [];
+  let files = [];
+  try {
+    files = readdirSync(stateDir).filter((f) => /^night-\d{4}-\d{2}-\d{2}\.json$/.test(f));
+  } catch {
+    return moved;
+  }
+  for (const file of files) {
+    const id = file.slice(6, 16);
+    const state = readState(id);
+    const unfinished = state && state.phase !== "done" && state.phase !== "reporting";
+    if (id !== nightId && !unfinished) continue;
+    const to = `night-${id}.archived-${stamp}.json`;
+    renameSync(join(stateDir, file), join(stateDir, to));
+    moved.push(to);
+  }
+  return moved;
 }
 
 // The current night, task, step and attempt, plus the night's numbers, for `status`.

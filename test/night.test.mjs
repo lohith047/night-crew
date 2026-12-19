@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describeState, pickNightId, runNight } from "../src/crew/night.mjs";
+import { archiveNights, describeState, latestNightId, pickNightId, runNight, startHeartbeat } from "../src/crew/night.mjs";
 import { logLines, makeCtx, queueTask, sonarIssue } from "./helpers/crew.mjs";
 
 test("a night scouts, runs the queued task to ready, then moves to reporting", async () => {
@@ -106,6 +106,70 @@ test("a finished night reopens for a later window the same day, but not after it
   const again = await runNight(ctx);
   assert.equal(again.phase, "reporting", "a restart after the window does nothing");
   assert.equal(logLines(ctx).length, lines);
+});
+
+const FIVE_HOUR = (resetsAt) => ({ exitCode: 1, action: "pause", kind: "usage_limit", limit: { kind: "five_hour", resetsAt, resetsInSeconds: 1800 }, edit: [] });
+
+test("Claude plan limit: Tirion work parks until resets_at + buffer, patrol keeps running, then it resumes", async () => {
+  const { ctx } = makeCtx({ windowEnd: new Date("2026-12-19T03:30:00.000Z"), tirionOutcomes: [FIVE_HOUR("2026-12-19T02:30:00.000Z"), { action: "continue" }] });
+  const state = await runNight(ctx, { tiers: ["T1"] });
+  assert.equal(state.tasks[0].status, "ready");
+  assert.equal(state.tasks[0].pausedUntil, null);
+  assert.equal(state.claudePause, null);
+  assert.deepEqual(state.claudePauses.map((p) => [p.kind, p.until, p.deferred]), [["five_hour", "2026-12-19T02:32:00.000Z", false]]);
+  assert.equal(state.metrics.usageLimits, 1);
+  assert.equal(ctx.clients.tirion.runs, 2);
+  const log = logLines(ctx).join("\n");
+  assert.match(log, /event=USAGE_LIMIT msg="Claude plan five_hour limit reached; resets at 2026-12-19T02:30:00.000Z \(in 1800s\); Tirion work paused until 2026-12-19T02:32:00.000Z, patrol continues"/);
+  assert.doesNotMatch(log, /event=PAUSED/, "no capped backoff for a plan limit");
+  const limitAt = log.indexOf("event=USAGE_LIMIT ");
+  const overAt = log.indexOf("event=USAGE_LIMIT_OVER");
+  assert.ok(overAt > limitAt);
+  assert.match(log.slice(limitAt, overAt), /event=HEARTBEAT/, "patrol ran during the pause");
+  assert.match(log, /2026-12-19T02:32:00.000Z \[crew\] event=USAGE_LIMIT_OVER/);
+  assert.match(log.slice(overAt), /event=TASK_READY/);
+});
+
+test("Claude plan limit resetting after the window defers tonight's remaining tasks", async () => {
+  const issues = [sonarIssue("AZ1"), sonarIssue("AZ2", { component: "lohith047_hackathon-starter:app.js" })];
+  const { ctx } = makeCtx({ issues, windowEnd: new Date("2026-12-19T03:00:00.000Z"), tirionOutcomes: [FIVE_HOUR("2026-12-19T07:00:00.000Z")] });
+  const state = await runNight(ctx, { tiers: ["T1"] });
+  assert.deepEqual(state.tasks.map((t) => t.status), ["deferred", "deferred"]);
+  for (const t of state.tasks) assert.match(t.reason, /Claude plan five_hour limit resets at 2026-12-19T07:00:00.000Z, after the night window/);
+  assert.equal(ctx.clients.tirion.runs, 1, "the second task never called Tirion");
+  assert.equal(state.claudePauses[0].deferred, true);
+  assert.match(logLines(ctx).join("\n"), /after the night window: remaining tasks deferred/);
+});
+
+test("the heartbeat keeps its own 10-minute timer while the main loop is busy", async () => {
+  const { ctx } = makeCtx({ issues: [] });
+  const stop = startHeartbeat(ctx, 5);
+  for (let i = 0; i < 3; i += 1) {
+    ctx.advance(10 * 60_000);
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  stop();
+  const beats = logLines(ctx).filter((l) => l.includes("event=HEARTBEAT"));
+  assert.deepEqual(beats.map((l) => l.slice(11, 16)), ["02:00", "02:10", "02:20", "02:30"]);
+  ctx.store.load = () => {
+    throw new Error("disk gone");
+  };
+  startHeartbeat(ctx, 1000)();
+  assert.match(logLines(ctx).join("\n"), /event=HEARTBEAT_FAILED msg="disk gone"/);
+});
+
+test("archiveNights sets aside today's night and unfinished ones; latestNightId finds the newest", () => {
+  const dir = mkdtempSync(join(tmpdir(), "nc-archive-"));
+  const phases = { "2026-12-17": "done", "2026-12-18": "fixing", "2026-12-19": "reporting" };
+  for (const id of Object.keys(phases)) writeFileSync(join(dir, `night-${id}.json`), JSON.stringify({ phase: phases[id] }));
+  assert.equal(latestNightId(dir), "2026-12-19");
+  const readState = (id) => JSON.parse(readFileSync(join(dir, `night-${id}.json`), "utf8"));
+  const moved = archiveNights(dir, "2026-12-19", { now: new Date("2026-12-19T23:00:00.000Z"), readState });
+  assert.deepEqual(moved.sort(), ["night-2026-12-18.archived-2026-12-19T23-00-00-000Z.json", "night-2026-12-19.archived-2026-12-19T23-00-00-000Z.json"]);
+  assert.ok(readdirSync(dir).includes("night-2026-12-17.json"));
+  assert.equal(latestNightId(dir), "2026-12-17");
+  assert.equal(latestNightId(join(dir, "missing")), null);
+  assert.deepEqual(archiveNights(join(dir, "missing"), "x", { readState }), []);
 });
 
 test("status describes the current task and the night's numbers", () => {

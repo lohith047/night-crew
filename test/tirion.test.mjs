@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { backoffMs, buildTirionArgs, classifyTirionRun, createTirionClient, parseAnswer, readResultFile } from "../src/clients/tirion.mjs";
+import { backoffMs, buildTirionArgs, claudeLimitOf, classifyTirionRun, createTirionClient, parseAnswer, readResultFile } from "../src/clients/tirion.mjs";
 import { fakeExec } from "./helpers/fakes.mjs";
 
 // Shape of a real result-json from the step 0 probe, trimmed.
@@ -120,6 +120,31 @@ test("client parses a JSON answer without --output-schema when asked, and surfac
   assert.ok(!exec.calls[0].args.includes("--output-schema"));
   const failed = await createTirionClient({ exec: fakeExec(() => ({ code: 1 })), readResult: () => ({ error: "cli: nope" }) }).run(paths);
   assert.deepEqual([failed.action, failed.error], ["abort", "cli: nope"]);
+});
+
+// The Claude-plan limit as Tirion reported it live (a five_hour limit).
+const planLimit = {
+  schema_version: 1,
+  outcome: { status: "failed" },
+  exit_code: 1,
+  exit_classification: "failure",
+  error: "usage_limit_reached",
+  claude_limit: { kind: "five_hour", resets_at: "2026-12-19T07:00:00Z", resets_in_seconds: 18000 },
+};
+
+test("claudeLimitOf reads usage_limit_reached with claude_limit.kind, resets_at and resets_in_seconds", () => {
+  assert.deepEqual(claudeLimitOf(planLimit), { kind: "five_hour", resetsAt: "2026-12-19T07:00:00.000Z", resetsInSeconds: 18000 });
+  const nested = { outcome: { status: "failed", error: { code: "usage_limit_reached", claude_limit: { kind: "weekly", resets_in_seconds: 60 } } } };
+  assert.deepEqual(claudeLimitOf(nested, { nowMs: Date.parse("2026-12-19T02:00:00Z") }), { kind: "weekly", resetsAt: "2026-12-19T02:01:00.000Z", resetsInSeconds: 60 });
+  assert.deepEqual(claudeLimitOf(null, { stderr: "error: usage_limit_reached" }), { kind: "unknown", resetsAt: null, resetsInSeconds: null });
+  assert.equal(claudeLimitOf(success), null);
+});
+
+test("client run turns the plan limit into a pause carrying the reset time", async () => {
+  const out = await createTirionClient({ exec: fakeExec(() => ({ code: 1 })), readResult: () => planLimit }).run(paths);
+  assert.deepEqual([out.action, out.kind, out.limit.kind, out.limit.resetsAt], ["pause", "usage_limit", "five_hour", "2026-12-19T07:00:00.000Z"]);
+  const ok = await createTirionClient({ exec: fakeExec(() => ({ code: 0 })), readResult: () => success }).run(paths);
+  assert.equal(ok.limit, null);
 });
 
 test("client requires exec", () => {

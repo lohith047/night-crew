@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { agent, tool } from "@future-agi/omega-core";
 import { backoffMs } from "../clients/tirion.mjs";
-import { bump, isTerminal } from "../crew/task-handle.mjs";
+import { bump, isSettled } from "../crew/task-handle.mjs";
 
 export const FIXER_INSTRUCTIONS = [
   "You are Fixer. You fix one SonarQube issue in the target repository.",
@@ -62,6 +62,40 @@ export function buildFixPrompt(task, { retryInstructions } = {}) {
   return `${lines.join("\n")}\n`;
 }
 
+// Slack after the plan says it resets, so the first call after the pause is not refused again.
+export const PLAN_RESET_BUFFER_MS = 2 * 60_000;
+
+// Records a Claude-plan limit night-wide: tonight's Tirion work stops until `until`. When that is past
+// the night window, every task that has not finished is deferred. Logs USAGE_LIMIT with the reset time.
+export function recordPlanLimit(ctx, limit, taskId) {
+  const untilMs = Date.parse(limit.resetsAt) + PLAN_RESET_BUFFER_MS;
+  const until = new Date(untilMs).toISOString();
+  const deferred = untilMs > ctx.windowEnd.getTime();
+  const reason = deferred
+    ? `Claude plan ${limit.kind} limit resets at ${limit.resetsAt}, after the night window (${ctx.windowEnd.toISOString()})`
+    : `paused for the Claude plan ${limit.kind} limit until ${until}`;
+  ctx.store.update((s) => {
+    s.claudePause = deferred ? null : { kind: limit.kind, resetsAt: limit.resetsAt, until, taskId };
+    s.claudePauses = [...(s.claudePauses ?? []), { kind: limit.kind, at: ctx.now().toISOString(), resetsAt: limit.resetsAt, until, taskId, deferred }];
+    bump(s, "usageLimits");
+    if (deferred) {
+      for (const t of s.tasks) {
+        if (t.id !== taskId && ["queued", "blocked", "paused"].includes(t.status)) {
+          t.status = "deferred";
+          t.reason = reason;
+        }
+      }
+    }
+  });
+  ctx.logger.log({
+    agent: "fixer",
+    task: taskId,
+    event: "USAGE_LIMIT",
+    msg: `Claude plan ${limit.kind} limit reached; resets at ${limit.resetsAt}${limit.resetsInSeconds === null ? "" : ` (in ${limit.resetsInSeconds}s)`}; ${deferred ? "after the night window: remaining tasks deferred" : `Tirion work paused until ${until}, patrol continues`}`,
+  });
+  return { until, deferred, reason };
+}
+
 export function createFixerTools(ctx, handle) {
   const { git, tirion } = ctx.clients;
   const base = ctx.config.github.baseBranch;
@@ -84,7 +118,7 @@ export function createFixerTools(ctx, handle) {
     inputSchema: {},
     execute: async () => {
       let task = handle.get();
-      if (isTerminal(task)) return stop(`task already ${task.status}`);
+      if (isSettled(task)) return stop(`task already ${task.status}`);
       // A red gate on attempt 1 is what the Verifier hands back: this call starts attempt 2.
       if (task.attempt === 1 && task.gate?.status === "ERROR" && task.commitSha) {
         handle.update((t, s) => {
@@ -125,7 +159,7 @@ export function createFixerTools(ctx, handle) {
     },
     execute: async ({ retryInstructions } = {}) => {
       let task = handle.get();
-      if (isTerminal(task)) return stop(`task already ${task.status}`);
+      if (isSettled(task)) return stop(`task already ${task.status}`);
       if (!task.branch) return { error: "call prepare_branch first" };
       await ensureOnBranch(task.branch);
       if (task.fix?.attempt === task.attempt && task.fix.fixedAt) {
@@ -170,6 +204,24 @@ export function createFixerTools(ctx, handle) {
         handle.log("fixer", "TIRION_START", `attempt ${task.attempt}`);
         run = await tirion.run(files);
         handle.log("fixer", "TIRION_DONE", `exit ${run.exitCode} -> ${run.action} (${run.kind})${run.servedModel ? ` model=${run.servedModel}` : ""}`);
+        if (run.action === "pause" && run.limit?.resetsAt) {
+          // Claude-plan limit: no sleeping in here. The task is parked until the reset and the night loop
+          // keeps patrolling, then restarts it; past the night window, the rest of tonight's fixes defer.
+          await git.resetHard("HEAD");
+          const pause = recordPlanLimit(ctx, run.limit, task.id);
+          handle.update((t) => {
+            t.fix = null;
+            if (pause.deferred) {
+              t.status = "deferred";
+              t.reason = pause.reason;
+            } else {
+              t.status = "paused";
+              t.pausedUntil = pause.until;
+              t.reason = pause.reason;
+            }
+          });
+          return stop(pause.reason);
+        }
         if (run.action === "pause") {
           const count = (handle.get().pauseCount ?? 0) + 1;
           const wait = backoffMs(count - 1);
@@ -227,7 +279,7 @@ export function createFixerTools(ctx, handle) {
     inputSchema: {},
     execute: async () => {
       const task = handle.get();
-      if (isTerminal(task)) return stop(`task already ${task.status}`);
+      if (isSettled(task)) return stop(`task already ${task.status}`);
       if (!(task.fix?.attempt === task.attempt && task.fix.fixedAt)) return { error: "call run_tirion_fix first" };
       if (task.fix.commitSha) return { cached: true, commitSha: task.fix.commitSha };
       await ensureOnBranch(task.branch);

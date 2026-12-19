@@ -8,6 +8,11 @@ export function isTerminal(task) {
   return TERMINAL_STATUSES.has(task.status);
 }
 
+// Finished, or parked for a Claude-plan limit: either way no tool may act on it now.
+export function isSettled(task) {
+  return isTerminal(task) || task.status === "paused";
+}
+
 // Adds n to a night counter; call inside the same store update as the change it counts.
 export function bump(state, key, n = 1) {
   state.metrics ??= {};

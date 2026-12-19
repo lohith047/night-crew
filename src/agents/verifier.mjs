@@ -2,7 +2,7 @@
 // for SonarCloud's PR analysis and gate. Green: ready. Red on attempt 1: hand off to Fixer with the
 // exact failing conditions. Red on attempt 2: needs_human_review, reason commented on the PR.
 import { agent, tool } from "@future-agi/omega-core";
-import { bump, isTerminal } from "../crew/task-handle.mjs";
+import { bump, isSettled } from "../crew/task-handle.mjs";
 import { formatFailingConditions } from "./fixer.mjs";
 
 const RULES = [
@@ -36,7 +36,7 @@ export function createVerifierTools(ctx, handle, { pollMs = 30_000, gateTimeoutM
     inputSchema: {},
     execute: async () => {
       const task = handle.get();
-      if (isTerminal(task)) return stop(`task already ${task.status}`);
+      if (isSettled(task)) return stop(`task already ${task.status}`);
       if (!task.commitSha) return stop("nothing committed; the Fixer did not finish");
       const remote = await git.remoteBranchSha(task.branch);
       if (remote === task.commitSha) {
@@ -56,7 +56,7 @@ export function createVerifierTools(ctx, handle, { pollMs = 30_000, gateTimeoutM
     inputSchema: {},
     execute: async () => {
       const task = handle.get();
-      if (isTerminal(task)) return stop(`task already ${task.status}`);
+      if (isSettled(task)) return stop(`task already ${task.status}`);
       if (!["pushed", "pr_opened", "analysis_done", "gate_checked"].includes(task.stepName)) return stop("branch not pushed yet");
       const { issue } = task;
       const pr = await github.createDraftPr({
@@ -89,7 +89,7 @@ export function createVerifierTools(ctx, handle, { pollMs = 30_000, gateTimeoutM
     inputSchema: {},
     execute: async () => {
       const task = handle.get();
-      if (isTerminal(task)) return stop(`task already ${task.status}`);
+      if (isSettled(task)) return stop(`task already ${task.status}`);
       if (!task.pr?.number) return stop("no PR yet");
       if (task.gate?.commitSha === task.commitSha && task.gate.status !== "PENDING") {
         return { cached: true, status: task.gate.status, failing: task.gate.failing };
@@ -131,7 +131,7 @@ export function createVerifierTools(ctx, handle, { pollMs = 30_000, gateTimeoutM
     execute: async () => {
       const task = handle.get();
       if (task.status === "ready") return { ready: true, cached: true };
-      if (isTerminal(task)) return stop(`task already ${task.status}`);
+      if (isSettled(task)) return stop(`task already ${task.status}`);
       if (task.gate?.status !== "OK" || task.gate.commitSha !== task.commitSha) return { refused: true, reason: "quality gate is not green for the latest commit" };
       const pr = await github.findPrForBranch(task.branch, { state: "open" });
       if (pr?.isDraft) await github.markReady(task.pr.number);
@@ -149,7 +149,7 @@ export function createVerifierTools(ctx, handle, { pollMs = 30_000, gateTimeoutM
     inputSchema: { reason: "string" },
     execute: async ({ reason }) => {
       const task = handle.get();
-      if (isTerminal(task)) return stop(`task already ${task.status}`);
+      if (isSettled(task)) return stop(`task already ${task.status}`);
       if (task.gate?.status === "OK") return { refused: true, reason: "gate is green; call mark_ready" };
       return giveUpWith(ctx, handle, reason);
     },
