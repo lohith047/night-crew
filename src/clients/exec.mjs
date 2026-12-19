@@ -2,7 +2,9 @@
 // with this signature, so tests can pass a fake instead.
 import { spawn } from "node:child_process";
 
-export function runCommand(command, args = [], { cwd, env, timeoutMs, input } = {}) {
+// onSpawn(pid) / onExit(pid) let the worker lock record every child it starts, so a later worker can
+// kill what a killed one left running.
+export function runCommand(command, args = [], { cwd, env, timeoutMs, input, onSpawn, onExit } = {}) {
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
@@ -12,6 +14,7 @@ export function runCommand(command, args = [], { cwd, env, timeoutMs, input } = 
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (child.pid) onExit?.(child.pid);
       resolve({ stdout, stderr, timedOut, ...result });
     };
     const child = spawn(command, args, {
@@ -20,6 +23,7 @@ export function runCommand(command, args = [], { cwd, env, timeoutMs, input } = 
       shell: false,
       windowsHide: true,
     });
+    if (child.pid) onSpawn?.(child.pid);
     const timer = timeoutMs
       ? setTimeout(() => {
           timedOut = true;
