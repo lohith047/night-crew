@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FALLBACK_NARRATIVE, writeNarrative } from "../agents/reporter.mjs";
+import { syncOutcomes } from "./memory.mjs";
 import { nightNumbers } from "./metrics.mjs";
 
 const LINE = /^(\S+) \[([\w-]+)\](?: task=(\S+))?(?: step=(\d+))?(?: attempt=(\d+))? event=(\w+)(?: msg="(.*)")?$/;
@@ -64,6 +65,42 @@ export function reportData(state, { logText = "", chaosKills = [] } = {}) {
   return { nightId: state.nightId, repo, headline, numbers, fixed, failures, needsYou, chaos, crashesSurvived: survived, pauses: state.claudePauses ?? [], timeline, startedAt: state.startedAt, endedAt: state.endedAt ?? null };
 }
 
+// The numbers a night leaves in memory for the next night's comparison.
+export function summaryNumbers(d) {
+  return {
+    before: d.numbers.baseline?.total ?? null,
+    after: d.numbers.endCounts?.total ?? null,
+    merged: d.numbers.prs.merged,
+    verifiedFixed: d.numbers.verifiedFixed,
+    needsYou: d.needsYou.length,
+    failures: d.failures.length,
+    crashesSurvived: d.crashesSurvived,
+    costUsd: Number(d.numbers.tokens.costUsd.toFixed(4)),
+  };
+}
+
+const COMPARED = [
+  ["after", "Open issues at the end"],
+  ["merged", "Merged"],
+  ["verifiedFixed", "Verified fixed"],
+  ["failures", "Things that went wrong"],
+  ["needsYou", "Waiting for a human"],
+  ["crashesSurvived", "Crashes survived"],
+  ["costUsd", "Haiku cost (USD)"],
+];
+
+// "Compared with last night": both sides come from memory and state, never from a model.
+export function compareNights(current, previous) {
+  if (!previous) return { previousNight: null, rows: [] };
+  const rows = COMPARED.filter(([k]) => current[k] !== null && current[k] !== undefined && previous[k] !== null && previous[k] !== undefined).map(([k, label]) => {
+    const delta = Number((current[k] - previous[k]).toFixed(4));
+    return { key: k, label, tonight: current[k], lastNight: previous[k], delta };
+  });
+  return { previousNight: previous.night, rows };
+}
+
+const signed = (n) => (n > 0 ? `+${n}` : String(n));
+
 const md = (s) => String(s ?? "").replaceAll("|", "\\|").replace(/\r?\n/g, " ");
 const money = (n) => `$${n.toFixed(4)}`;
 
@@ -93,6 +130,10 @@ export function renderMarkdown(d, narrative) {
     `- Tirion runs ${n.tirionRuns}; crashes survived ${d.crashesSurvived} (chaos kills ${n.chaosKills}); resumes: worker ${n.resumes.worker}, task ${n.resumes.task}`,
     `- Haiku (Omega agents): ${n.tokens.calls} calls, ${n.tokens.input} input + ${n.tokens.output} output tokens, about ${money(n.tokens.costUsd)}`
   );
+  out.push("", "## Compared with last night", "");
+  if (d.compared?.rows.length) {
+    out.push(`Against ${d.compared.previousNight}:`, "", "| | Tonight | Last night | Change |", "|---|---|---|---|", ...d.compared.rows.map((r) => `| ${r.label} | ${r.tonight} | ${r.lastNight} | ${signed(r.delta)} |`));
+  } else out.push("First night on record; nothing to compare with yet.");
   out.push("", "## Chaos and resumes", "");
   if (d.chaos.length) out.push("| Killed (UTC) | Resumed (UTC) | Resume |", "|---|---|---|", ...d.chaos.map((c) => `| ${hhmm(c.killedAt)} | ${hhmm(c.resumedAt)} | ${md(c.resumed ?? "no resume logged")} |`));
   else out.push("No chaos kills tonight.");
@@ -159,6 +200,7 @@ time{font-variant-numeric:tabular-nums;color:var(--muted);margin-right:6px}a{col
 <div class="card"><h2>Open issues on master</h2>${bar("Before", n.baseline, max)}${bar("After", n.endCounts, max)}<div class="legend">${legend}</div></div>
 <div class="card"><h2>Fixed (${d.fixed.length})</h2>${d.fixed.length ? `<table><tr><th>PR</th><th>Tier</th><th>Rule</th><th>Status</th></tr>${fixedRows}</table>` : '<p class="muted">No fixes landed tonight.</p>'}</div>
 <div class="card"><h2>Needs you (${d.needsYou.length})</h2>${list(needsShown, "Nothing is waiting for you.")}${needsMore.length ? `<details><summary>${needsMore.length} more</summary>${list(needsMore, "")}</details>` : ""}</div>
+<div class="card"><h2>Compared with last night</h2>${d.compared?.rows.length ? `<p class="muted">Against ${esc(d.compared.previousNight)}</p><table><tr><th></th><th>Tonight</th><th>Last night</th><th>Change</th></tr>${d.compared.rows.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.tonight)}</td><td>${esc(r.lastNight)}</td><td>${esc(signed(r.delta))}</td></tr>`).join("")}</table>` : '<p class="muted">First night on record; nothing to compare with yet.</p>'}</div>
 <div class="card"><h2>Chaos and resumes</h2>${chaos ? `<ul>${chaos}</ul>` : '<p class="muted">No chaos kills tonight.</p>'}<h2 style="margin-top:14px">Claude plan pauses</h2>${pauses ? `<ul>${pauses}</ul>` : '<p class="muted">No Claude plan limits hit.</p>'}</div>
 <div class="card"><h2>The night (UTC)</h2><ul class="timeline">${timeline}</ul></div>
 <p class="muted">Shift ${esc(d.startedAt)} → ${esc(d.endedAt ?? "running")} · PRs opened ${n.prs.opened}, ready ${n.prs.ready}, merged ${n.prs.merged} · gate pass ${n.gate.pass} / fail ${n.gate.fail} · retries ${n.retries} · Tirion runs ${n.tirionRuns} · Haiku ${n.tokens.calls} calls, ${n.tokens.input} in / ${n.tokens.output} out tokens. Numbers come from Night Crew's saved state, never from a model.</p>
@@ -182,10 +224,14 @@ export function renderDiscord(d) {
 // state (one model call per night) and the Discord post is recorded.
 export async function generateReport(ctx, { voice = writeNarrative } = {}) {
   const log = (event, msg) => ctx.logger.log({ agent: "reporter", event, msg });
+  if (!ctx.store.load()) throw new Error(`no saved state for night ${ctx.nightId}`);
+  // The report is the end of the night: anything memory has not recorded yet is recorded now.
+  await syncOutcomes(ctx);
   const state = ctx.store.load();
-  if (!state) throw new Error(`no saved state for night ${ctx.nightId}`);
   const logText = existsSync(ctx.logger.file) ? readFileSync(ctx.logger.file, "utf8") : "";
   const data = reportData(state, { logText, chaosKills: ctx.chaosKills?.() ?? [] });
+  const previous = await ctx.memory?.previousNightSummary(state.nightId).catch(() => null);
+  data.compared = compareNights(summaryNumbers(data), previous ?? null);
 
   let narrative = state.report?.narrative;
   if (!narrative) {
@@ -222,6 +268,14 @@ export async function generateReport(ctx, { voice = writeNarrative } = {}) {
     s.report = { ...s.report, generatedAt: ctx.now().toISOString(), files: { md: `runs/reports/morning-${state.nightId}.md`, html: `runs/reports/morning-${state.nightId}.html` } };
     if (s.phase === "reporting") s.phase = "done";
   });
+  // A finished night leaves its numbers in memory for tomorrow's comparison (once per night).
+  if (state.endedAt && ctx.memory) {
+    try {
+      await ctx.memory.recordNightSummary(state.nightId, summaryNumbers(data));
+    } catch (err) {
+      log("MEMORY_WRITE_FAILED", String(err.message).slice(0, 200));
+    }
+  }
   log("REPORT_WRITTEN", `${data.headline}; runs/reports/morning-${state.nightId}.md and .html`);
   return { data, narrative, files, discord };
 }

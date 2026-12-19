@@ -33,7 +33,7 @@ export function formatFailingConditions(gate) {
   return (gate?.failing ?? []).map((c) => `- ${c.metric}: actual ${c.actual}, must not be ${c.comparator ?? "beyond"} ${c.threshold}`).join("\n");
 }
 
-export function buildFixPrompt(task, { retryInstructions } = {}) {
+export function buildFixPrompt(task, { retryInstructions, lessons } = {}) {
   const { issue } = task;
   const lines = [
     "Fix exactly one SonarQube issue in this repository.",
@@ -47,6 +47,7 @@ export function buildFixPrompt(task, { retryInstructions } = {}) {
     "- Do not run commands, tests, installs or git. Do not create or delete files.",
     "- If the fix is unsafe, unclear or needs other files, change nothing and answer needs_human_review.",
   ];
+  if (lessons) lines.push("", lessons);
   if (task.attempt > 1) {
     lines.push("", `This is retry attempt ${task.attempt}. The previous fix is already committed on this branch; SonarCloud's quality gate failed on it:`);
     const exact = formatFailingConditions(task.gate);
@@ -182,7 +183,9 @@ export function createFixerTools(ctx, handle) {
       mkdirSync(dir, { recursive: true });
       const promptFile = join(dir, `prompt-${task.attempt}.md`);
       const schemaFile = join(dir, "fix-result.schema.json");
-      writeFileSync(promptFile, buildFixPrompt(task, { retryInstructions: task.retryInstructions }));
+      const lessons = await ctx.memory?.lessonFor(task.issue.rule).catch(() => null);
+      if (lessons) handle.log("fixer", "MEMORY_LESSON", lessons);
+      writeFileSync(promptFile, buildFixPrompt(task, { retryInstructions: task.retryInstructions, lessons }));
       writeFileSync(schemaFile, JSON.stringify(FIX_RESULT_SCHEMA));
       const files = {
         cwd: git.dir,

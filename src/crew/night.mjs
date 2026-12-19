@@ -7,6 +7,7 @@ import { baselineFrom, runScout } from "../agents/scout.mjs";
 import { nightIdFor } from "../state/log.mjs";
 import { createNightState } from "../state/schema.mjs";
 import { formatNumbers, nightNumbers } from "./metrics.mjs";
+import { syncOutcomes } from "./memory.mjs";
 import { heartbeatIfDue, patrolOnce } from "./patrol.mjs";
 import { bump, createTaskHandle } from "./task-handle.mjs";
 import { runTask } from "./workflow.mjs";
@@ -148,6 +149,7 @@ export async function runRunnableTasks(ctx, { verifierOptions } = {}) {
     }
     const result = await runTask(ctx, id, { verifierOptions });
     log("TASK_RESULT", `${id} ${result.status}${result.reason ? `: ${result.reason}` : ""}`);
+    await syncOutcomes(ctx);
     ran = true;
   }
   return ran;
@@ -170,6 +172,7 @@ async function wrapUp(ctx, log) {
   } catch (err) {
     log("END_COUNTS_FAILED", String(err.message).slice(0, 200));
   }
+  await syncOutcomes(ctx);
   ctx.store.update((s) => {
     s.endedAt = ctx.now().toISOString();
     s.phase = "reporting";
@@ -207,6 +210,7 @@ async function workNight(ctx, log, { tiers, limit, verifierOptions, pollMs }) {
     const ran = await runRunnableTasks(ctx, { verifierOptions });
     if (ctx.now() >= ctx.windowEnd) break;
     const acted = await patrolOnce(ctx, { tiers, limit });
+    if (acted) await syncOutcomes(ctx);
     if (ran || acted) continue;
     if (ctx.store.load().phase !== "patrolling") {
       ctx.store.update((s) => {
