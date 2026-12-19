@@ -192,3 +192,5 @@
 2026-12-19T14:01:53.423Z [crew] event=PHASE msg="reporting"
 2026-12-19T14:01:53.555Z [supervisor] event=WORKER_DONE msg="worker pid 24132 finished the night"
 2026-12-19T14:01:53.558Z [supervisor] event=SUPERVISOR_END msg="starts=5 chaos_kills=4 crashes=0"
+2026-12-19T14:35:47.403Z [reporter] event=REPORT_POSTED msg="morning report posted to Discord"
+2026-12-19T14:35:47.422Z [reporter] event=REPORT_WRITTEN msg="45 → 38 issues, 7 merged, 4 crashes survived; runs/reports/morning-2026-12-19.md and .html"
