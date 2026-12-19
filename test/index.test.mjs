@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { functionModel } from "@future-agi/omega-core/testing";
+import { createNightState } from "../src/state/schema.mjs";
 import { attachModels, buildContext, main, parseArgs, runWorker, superviseNight } from "../src/index.mjs";
 import { anthropicProvider, roleModels, withUsage } from "../src/omega/models.mjs";
 
@@ -49,7 +50,46 @@ test("status prints the night, and run refuses an unsupported provider", async (
   await assert.rejects(main(["run"], { root, env: { ...env, OMEGA_MODEL_PROVIDER: "openai" } }), /only OMEGA_MODEL_PROVIDER=anthropic/);
   await assert.rejects(main(["run"], { root, env }), /ANTHROPIC_API_KEY is required/);
   assert.equal(existsSync(join(root, "runs", "state", "worker.lock")), false, "the lock is released on failure");
-  await assert.rejects(main(["night"], { root, env }), /no clone of lohith047\/hackathon-starter/);
+  await assert.rejects(main(["night"], { root, env, supervise: async () => {} }), /no clone of lohith047\/hackathon-starter/);
+});
+
+test("trace prints one task's trace tree from runs/traces/<night>.jsonl", async () => {
+  const root = mkdtempSync(join(tmpdir(), "nc-index-"));
+  mkdirSync(join(root, "runs", "traces"), { recursive: true });
+  writeFileSync(join(root, "runs", "traces", "2026-12-19.jsonl"), `${JSON.stringify({ kind: "tool.finished", task: "AZ1", timestamp: "2026-12-19T02:00:00.000Z", data: { name: "run_tirion_fix", ok: true, durationMs: 5 } })}\n`);
+  const lines = [];
+  assert.equal(await main(["trace", "AZ1", "--night", "2026-12-19"], { root, env, out: (l) => lines.push(l) }), 0);
+  assert.match(lines[0], /tool run_tirion_fix ok 5ms/);
+  assert.throws(() => parseArgs(["trace"]), /needs a task id/);
+});
+
+test("night runs through Omega's durable schedule; tick waits for the window; a live supervisor blocks both", async () => {
+  const root = mkdtempSync(join(tmpdir(), "nc-index-"));
+  mkdirSync(join(root, "work", "hackathon-starter", ".git"), { recursive: true });
+  const supervised = [];
+  const supervise = async (ctx) => {
+    supervised.push(ctx.nightId);
+    assert.ok(existsSync(ctx.paths.supervisorLockFile), "the supervisor lock is held while the night runs");
+    ctx.store.save({ ...createNightState({ nightId: ctx.nightId, startedAt: new Date().toISOString(), target: { repo: "lohith047/hackathon-starter", sonarProject: "p", baseBranch: "master" } }), phase: "reporting" });
+  };
+  const lines = [];
+  assert.equal(await main(["night"], { root, env, out: (l) => lines.push(l), supervise }), 0);
+  assert.equal(supervised.length, 1);
+  const doc = JSON.parse(readFileSync(join(root, "runs", "state", "schedule.json"), "utf8"));
+  assert.ok(doc.schedule.lastRunAt, "a finished night moves lastRunAt forward");
+  assert.match(readFileSync(join(root, "runs", `night-shift-${supervised[0]}.log`), "utf8"), /event=NIGHT_SCHEDULED msg="Omega durable schedule night-crew-nightly::night-crew::/);
+  assert.equal(existsSync(join(root, "runs", "state", "supervisor.lock")), false);
+
+  const tickLines = [];
+  await main(["tick"], { root, env: { ...env, NIGHT_WINDOW_START: "00:00", NIGHT_WINDOW_END: "00:01" }, out: (l) => tickLines.push(l), supervise });
+  await main(["tick"], { root, env: { ...env, NIGHT_WINDOW_START: "00:00", NIGHT_WINDOW_END: "23:59" }, out: (l) => tickLines.push(l), supervise });
+  assert.match(tickLines.join("\n"), /not due/);
+  assert.equal(supervised.length, 1, "the night already ran today");
+
+  writeFileSync(join(root, "runs", "state", "supervisor.lock"), JSON.stringify({ pid: process.ppid, startedAt: "x" }));
+  const blocked = [];
+  assert.equal(await main(["night"], { root, env, out: (l) => blocked.push(l), supervise }), 3);
+  assert.match(blocked[0], /already running \(supervisor pid/);
 });
 
 test("run exits 3 with 'already running' while a live worker holds the lock", async () => {

@@ -4,7 +4,11 @@
 //                                                       (CHAOS=on adds random worker kills)
 //   node src/index.mjs night [--tiers ..]                 the nightly entry point: checks, then supervise
 //   node src/index.mjs status                            the current night, task, step, attempt and numbers
-import { existsSync, readFileSync } from "node:fs";
+//   node src/index.mjs tick                              for a 15-minute OS trigger: runs `night` only when
+//                                                       Omega's durable daily schedule is due and the window is open
+//   node src/index.mjs trace <taskId> [--night DATE]     one task's Omega trace as a tree
+//   node src/index.mjs report [--night DATE]             (re)write the morning report
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDiscordClient } from "./clients/discord.mjs";
@@ -19,7 +23,10 @@ import { createWorkerLock } from "./crew/lock.mjs";
 import { readChaosLog, recordChaosKill } from "./crew/metrics.mjs";
 import { archiveNights, describeState, latestNightId, pickNightId, runNight } from "./crew/night.mjs";
 import { isAlive, killTree } from "./crew/processes.mjs";
+import { openCrewMemory } from "./crew/memory.mjs";
 import { generateReport } from "./crew/report.mjs";
+import { insideWindow, markNightDone, planNight } from "./crew/schedule.mjs";
+import { createNightTraceSink, formatTaskTrace, readTraceFile, traceFileFor } from "./omega/tracing.mjs";
 import { EXIT, createWorkerSpawner, supervise } from "./crew/supervisor.mjs";
 import { anthropicProvider, roleModels } from "./omega/models.mjs";
 import { secretsFromEnv } from "./redact.mjs";
@@ -31,13 +38,15 @@ export function parseArgs(argv) {
   const opts = { command, tiers: undefined, limit: Infinity, resume: false, night: undefined };
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
-    if (arg === "--tiers") opts.tiers = rest[++i].split(",").map((t) => t.trim().toUpperCase());
+    if (command === "trace" && !arg.startsWith("--") && opts.target === undefined) opts.target = arg;
+    else if (arg === "--tiers") opts.tiers = rest[++i].split(",").map((t) => t.trim().toUpperCase());
     else if (arg === "--limit") opts.limit = Number(rest[++i]);
     else if (arg === "--resume") opts.resume = true;
     else if (arg === "--night") opts.night = rest[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
-  if (!["run", "status", "supervise", "night", "report"].includes(command)) throw new Error(`unknown command ${command}`);
+  if (!["run", "status", "supervise", "night", "tick", "report", "trace"].includes(command)) throw new Error(`unknown command ${command}`);
+  if (command === "trace" && !opts.target) throw new Error("trace needs a task id");
   if (opts.night !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(opts.night ?? "")) throw new Error("--night must be YYYY-MM-DD");
   if (!(opts.limit === Infinity || (Number.isInteger(opts.limit) && opts.limit > 0))) throw new Error("--limit must be a positive integer");
   return opts;
@@ -53,6 +62,8 @@ export function buildContext({ root, env = process.env, now = () => new Date(), 
   // The supervisor fixes the window once and hands it to every worker it starts.
   const fixedEnd = env.NIGHT_CREW_WINDOW_END ? new Date(env.NIGHT_CREW_WINDOW_END) : null;
   const chaosFile = resolve(stateDir, "chaos.json");
+  // Every Omega runtime the crew builds traces into runs/traces/<night>.jsonl, stamped with the task.
+  const tracing = createNightTraceSink({ runsDir, nightId, env, taskOf: () => ctx.currentTaskId });
   const ctx = {
     config,
     nightId,
@@ -62,7 +73,21 @@ export function buildContext({ root, env = process.env, now = () => new Date(), 
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     windowEnd: fixedEnd && !Number.isNaN(fixedEnd.getTime()) ? fixedEnd : windowEndAfter(config.nightWindowEnd, now()),
     windowEndFixed: Boolean(fixedEnd),
-    paths: { root, runsDir, stateDir, tasksDir: resolve(runsDir, "tasks"), lockFile: resolve(stateDir, "worker.lock"), chaosFile },
+    paths: {
+      root,
+      runsDir,
+      stateDir,
+      tasksDir: resolve(runsDir, "tasks"),
+      lockFile: resolve(stateDir, "worker.lock"),
+      supervisorLockFile: resolve(stateDir, "supervisor.lock"),
+      scheduleFile: resolve(stateDir, "schedule.json"),
+      memoryFile: resolve(runsDir, "memory", "night-crew-memory.json"),
+      chaosFile,
+    },
+    trace: tracing.sink,
+    traceFile: tracing.file,
+    flushTrace: tracing.flush,
+    secrets: secretsFromEnv(env),
     chaosKills: () => readChaosLog(chaosFile),
     currentTaskId: null,
     // The worker lock plugs in here to record every child process the clients start.
@@ -92,6 +117,12 @@ export function usageRecorder(ctx) {
   };
 }
 
+// Memory across nights (runs/memory/night-crew-memory.json, an Omega portable memory bundle).
+export async function attachMemory(ctx) {
+  ctx.memory = await openCrewMemory(ctx.paths.memoryFile, { secrets: ctx.secrets, log: (event, msg) => ctx.logger.log({ agent: "crew", event, msg }) });
+  return ctx;
+}
+
 export function attachModels(ctx, base) {
   const { providers, modelIds } = roleModels(base, usageRecorder(ctx));
   ctx.providers = providers;
@@ -117,11 +148,13 @@ export async function runWorker(ctx, opts, { env = process.env, out = console.lo
   try {
     if (ctx.config.omega.provider !== "anthropic") throw new Error("only OMEGA_MODEL_PROVIDER=anthropic is supported");
     attachModels(ctx, provider ?? anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, model: ctx.config.omega.model }));
+    await attachMemory(ctx);
     const state = await runNight(ctx, { tiers: opts.tiers ?? ["T1", "T2", "T3"], limit: opts.limit });
     if (state && (state.phase === "reporting" || state.phase === "done")) await reportSafely(ctx);
     out(describeState(ctx.store.load(), { chaosKills: ctx.chaosKills() }));
     return EXIT.NIGHT_DONE;
   } finally {
+    await ctx.flushTrace?.().catch(() => {});
     lock.release();
   }
 }
@@ -173,34 +206,87 @@ export function superviseNight(ctx, opts, { env = process.env, script = fileURLT
   });
 }
 
-export async function main(argv, { root = process.cwd(), env = process.env, out = console.log, provider, fetch } = {}) {
+function readJson(file) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+// `night` and `tick`: plan through Omega's durable daily schedule, then run a fresh supervised night.
+// `night` forces the plan (it always runs, as before); `tick` runs only when the schedule is due and
+// the window is open. A live supervisor means a night is already running: nothing new starts.
+export async function scheduledNight(ctx, opts, { env, out, force, supervise: superviseFn = superviseNight, buildCtx }) {
+  const holder = readJson(ctx.paths.supervisorLockFile);
+  if (holder?.pid && holder.pid !== process.pid && isAlive(holder.pid)) {
+    out(`already running (supervisor pid ${holder.pid} since ${holder.startedAt})`);
+    return EXIT.ALREADY_RUNNING;
+  }
+  if (!force && !insideWindow(ctx.now(), ctx.config.nightWindowStart, ctx.config.nightWindowEnd)) {
+    out(`not due: outside the night window ${ctx.config.nightWindowStart}-${ctx.config.nightWindowEnd}`);
+    return 0;
+  }
+  const plan = await planNight(ctx.paths.scheduleFile, { now: ctx.now(), force });
+  if (!plan.queued) {
+    out(`not due: ${plan.alreadyQueued ? `run ${plan.runKey} already queued` : plan.reason}`);
+    return 0;
+  }
+  let night = ctx;
+  if (!opts.resume) {
+    const { today, moved } = startFreshNight(ctx);
+    night = buildCtx(today);
+    if (moved.length) night.logger.log({ agent: "supervisor", event: "NIGHTS_ARCHIVED", msg: `fresh night: set aside ${moved.join(", ")}` });
+  }
+  if (!existsSync(join(night.config.git.cloneDir, ".git"))) throw new Error(`no clone of ${night.config.github.targetRepo} at ${night.config.git.cloneDir}`);
+  night.logger.log({ agent: "supervisor", event: "NIGHT_SCHEDULED", msg: `Omega durable schedule ${plan.runKey} (${plan.reason}); from ${night.now().toISOString()} until ${night.windowEnd.toISOString()}` });
+  writeFileSync(night.paths.supervisorLockFile, JSON.stringify({ pid: process.pid, startedAt: night.now().toISOString(), runKey: plan.runKey }));
+  try {
+    await superviseFn(night, opts, { env });
+  } finally {
+    rmSync(night.paths.supervisorLockFile, { force: true });
+  }
+  const state = night.store.load();
+  if (state && (state.phase === "reporting" || state.phase === "done")) markNightDone(night.paths.scheduleFile, { epochId: plan.epochId, at: night.now().toISOString() });
+  out(describeState(state, { chaosKills: night.chaosKills() }));
+  return 0;
+}
+
+export async function main(argv, { root = process.cwd(), env = process.env, out = console.log, provider, fetch, supervise: superviseFn } = {}) {
   const opts = parseArgs(argv);
+  if (opts.command === "trace") {
+    const nightId = opts.night ?? latestNightId(resolve(root, "runs", "state")) ?? nightIdFor(new Date());
+    out(formatTaskTrace(readTraceFile(traceFileFor(resolve(root, "runs"), nightId)), opts.target));
+    return 0;
+  }
   if (opts.command === "report") {
     const stateDir = resolve(root, "runs", "state");
     const nightId = opts.night ?? latestNightId(stateDir);
     if (!nightId) throw new Error("no night to report on");
     const rctx = buildContext({ root, env, nightId, ...(fetch ? { fetch } : {}) });
     attachModels(rctx, provider ?? anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, model: rctx.config.omega.model }));
+    await attachMemory(rctx);
     const res = await generateReport(rctx);
+    await rctx.flushTrace?.().catch(() => {});
     out(`${res.data.headline}\n${res.files.md}\n${res.files.html}\ndiscord: ${res.discord.sent ? "posted" : res.discord.reason}`);
     return 0;
   }
-  let ctx = buildContext({ root, env });
-  if (opts.command === "night" && !opts.resume) {
-    const { today, moved } = startFreshNight(ctx);
-    ctx = buildContext({ root, env, nightId: today });
-    if (moved.length) ctx.logger.log({ agent: "supervisor", event: "NIGHTS_ARCHIVED", msg: `fresh night: set aside ${moved.join(", ")}` });
-  }
+  const ctx = buildContext({ root, env });
   if (opts.command === "status") {
     out(describeState(ctx.store.load(), { chaosKills: ctx.chaosKills() }));
     return 0;
   }
   if (opts.command === "run") return runWorker(ctx, opts, { env, out });
-  if (opts.command === "night") {
-    if (!existsSync(join(ctx.config.git.cloneDir, ".git"))) throw new Error(`no clone of ${ctx.config.github.targetRepo} at ${ctx.config.git.cloneDir}`);
-    ctx.logger.log({ agent: "supervisor", event: "NIGHT_SCHEDULED", msg: `from ${ctx.now().toISOString()} until ${ctx.windowEnd.toISOString()}` });
+  if (opts.command === "night" || opts.command === "tick") {
+    return scheduledNight(ctx, opts, {
+      env,
+      out,
+      force: opts.command === "night",
+      ...(superviseFn ? { supervise: superviseFn } : {}),
+      buildCtx: (nightId) => buildContext({ root, env, nightId }),
+    });
   }
-  await superviseNight(ctx, opts, { env });
+  await (superviseFn ?? superviseNight)(ctx, opts, { env });
   out(describeState(ctx.store.load(), { chaosKills: ctx.chaosKills() }));
   return 0;
 }

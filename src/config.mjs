@@ -71,6 +71,9 @@ export function loadConfig(env = process.env, { root = process.cwd() } = {}) {
 
   const nightWindowEnd = need("NIGHT_WINDOW_END");
   if (nightWindowEnd && !HH_MM.test(nightWindowEnd)) errors.push("NIGHT_WINDOW_END: expected HH:MM (24h)");
+  // Only `tick` reads it: a due night starts only inside [NIGHT_WINDOW_START, NIGHT_WINDOW_END).
+  const nightWindowStart = get("NIGHT_WINDOW_START") || "23:00";
+  if (!HH_MM.test(nightWindowStart)) errors.push("NIGHT_WINDOW_START: expected HH:MM (24h)");
 
   const config = {
     github: { token: need("GH_TOKEN"), targetRepo, upstreamRepo, baseBranch: need("BASE_BRANCH") },
@@ -82,6 +85,7 @@ export function loadConfig(env = process.env, { root = process.cwd() } = {}) {
       projectKey: need("SONAR_PROJECT_KEY"),
     },
     nightWindowEnd,
+    nightWindowStart,
     autoMergeTiers: parseAutoMergeTiers(env.AUTO_MERGE_TIERS, errors),
     tirion: {
       bin: get("TIRION_BIN") || "tirion",
