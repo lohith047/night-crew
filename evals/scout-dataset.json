@@ -1,0 +1,338 @@
+{
+  "project": "lohith047_hackathon-starter",
+  "builtAt": "2026-12-19T19:55:02.328Z",
+  "cases": [
+    {
+      "key": "AaKJ8Uf4GQfYWVPx4Ozu",
+      "rule": "javascript:S7773",
+      "component": "lohith047_hackathon-starter:app.js",
+      "line": null,
+      "message": "Prefer `Number.parseInt` over `parseInt`.",
+      "type": "CODE_SMELL",
+      "severity": "MINOR",
+      "impacts": [
+        {
+          "softwareQuality": "RELIABILITY",
+          "severity": "MEDIUM"
+        },
+        {
+          "softwareQuality": "MAINTAINABILITY",
+          "severity": "LOW"
+        }
+      ],
+      "flows": [],
+      "expected": "T1",
+      "why": "Number.parseInt is the same function as parseInt"
+    },
+    {
+      "key": "AaKJ8Ue9GQfYWVPx4Ozq",
+      "rule": "javascript:S7773",
+      "component": "lohith047_hackathon-starter:config/morgan.js",
+      "line": null,
+      "message": "Prefer `Number.parseInt` over `parseInt`.",
+      "type": "CODE_SMELL",
+      "severity": "MINOR",
+      "impacts": [
+        {
+          "softwareQuality": "RELIABILITY",
+          "severity": "MEDIUM"
+        },
+        {
+          "softwareQuality": "MAINTAINABILITY",
+          "severity": "LOW"
+        }
+      ],
+      "flows": [],
+      "expected": "T1",
+      "why": "Number.parseInt is the same function as parseInt"
+    },
+    {
+      "key": "AaKJ8Uf4GQfYWVPx4Ozz",
+      "rule": "javascript:S7773",
+      "component": "lohith047_hackathon-starter:app.js",
+      "line": null,
+      "message": "Prefer `Number.parseInt` over `parseInt`.",
+      "type": "CODE_SMELL",
+      "severity": "MINOR",
+      "impacts": [
+        {
+          "softwareQuality": "RELIABILITY",
+          "severity": "MEDIUM"
+        },
+        {
+          "softwareQuality": "MAINTAINABILITY",
+          "severity": "LOW"
+        }
+      ],
+      "flows": [],
+      "expected": "T1",
+      "why": "Number.parseInt is the same function as parseInt"
+    },
+    {
+      "key": "AaKJ8UeTGQfYWVPx4Ozh",
+      "rule": "Web:S5254",
+      "component": "lohith047_hackathon-starter:public/privacy-policy.html",
+      "line": null,
+      "message": "Add \"lang\" and/or \"xml:lang\" attributes to the \"<html>\" or \"<body>\" element",
+      "type": "BUG",
+      "severity": "MAJOR",
+      "impacts": [
+        {
+          "softwareQuality": "RELIABILITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "flows": [],
+      "expected": "T1",
+      "why": "adding lang to <html> on a static page changes no behaviour"
+    },
+    {
+      "key": "AaKJ8UeqGQfYWVPx4Ozi",
+      "rule": "Web:S5254",
+      "component": "lohith047_hackathon-starter:public/terms-of-use.html",
+      "line": null,
+      "message": "Add \"lang\" and/or \"xml:lang\" attributes to the \"<html>\" or \"<body>\" element",
+      "type": "BUG",
+      "severity": "MAJOR",
+      "impacts": [
+        {
+          "softwareQuality": "RELIABILITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "flows": [],
+      "expected": "T1",
+      "why": "adding lang to <html> on a static page changes no behaviour"
+    },
+    {
+      "key": "AaKJ8Uf4GQfYWVPx4Ozx",
+      "rule": "javascript:S9383",
+      "component": "lohith047_hackathon-starter:app.js",
+      "line": 124,
+      "message": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+      "type": "BUG",
+      "severity": "MAJOR",
+      "impacts": [
+        {
+          "softwareQuality": "RELIABILITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "flows": [],
+      "expected": "T2",
+      "why": "a floating promise in one file: add a .catch, no design change"
+    },
+    {
+      "key": "AaKJ8UctGQfYWVPx4OzV",
+      "rule": "jssecurity:S5145",
+      "component": "lohith047_hackathon-starter:controllers/api.js",
+      "line": 310,
+      "message": "Log Injection via unsanitized user input",
+      "type": "VULNERABILITY",
+      "severity": "MINOR",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "LOW"
+        }
+      ],
+      "flows": [
+        {
+          "locations": [
+            {
+              "component": "lohith047_hackathon-starter:controllers/api.js"
+            },
+            {
+              "component": "lohith047_hackathon-starter:controllers/api.js"
+            },
+            {
+              "component": "lohith047_hackathon-starter:controllers/api.js"
+            }
+          ]
+        }
+      ],
+      "expected": "T3",
+      "why": "log injection fixed by stripping CR/LF from one logged value"
+    },
+    {
+      "key": "AaKJ8UctGQfYWVPx4OzJ",
+      "rule": "javascript:S5332",
+      "component": "lohith047_hackathon-starter:controllers/api.js",
+      "line": 402,
+      "message": "Using http protocol is insecure. Use https instead.",
+      "type": "VULNERABILITY",
+      "severity": "MINOR",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "LOW"
+        }
+      ],
+      "flows": [],
+      "expected": "T3",
+      "why": "switch one hard-coded URL from http to https"
+    },
+    {
+      "key": "AaKJ8UctGQfYWVPx4OzN",
+      "rule": "javascript:S8786",
+      "component": "lohith047_hackathon-starter:controllers/api.js",
+      "line": 1322,
+      "message": "Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.",
+      "type": "CODE_SMELL",
+      "severity": "MAJOR",
+      "impacts": [
+        {
+          "softwareQuality": "RELIABILITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "flows": [],
+      "expected": "needs_human_review",
+      "why": "rewriting a regex must keep its exact matching"
+    },
+    {
+      "key": "AaKJ8UfWGQfYWVPx4Ozt",
+      "rule": "javascript:S8786",
+      "component": "lohith047_hackathon-starter:config/passport.js",
+      "line": 745,
+      "message": "Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.",
+      "type": "CODE_SMELL",
+      "severity": "MAJOR",
+      "impacts": [
+        {
+          "softwareQuality": "RELIABILITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "flows": [],
+      "expected": "needs_human_review",
+      "why": "rewriting a regex in auth code must keep its exact matching"
+    },
+    {
+      "key": "AaKJ8UfSGQfYWVPx4Ozr",
+      "rule": "javascript:S2871",
+      "component": "lohith047_hackathon-starter:config/token-revocation.js",
+      "line": 16,
+      "message": "Provide a compare function that depends on \"String.localeCompare\", to reliably sort elements alphabetically.",
+      "type": "BUG",
+      "severity": "CRITICAL",
+      "impacts": [
+        {
+          "softwareQuality": "RELIABILITY",
+          "severity": "HIGH"
+        }
+      ],
+      "flows": [],
+      "expected": "needs_human_review",
+      "why": "adding a comparator can change the sort order callers rely on"
+    },
+    {
+      "key": "AaKJ8UctGQfYWVPx4OzR",
+      "rule": "jssecurity:S5146",
+      "component": "lohith047_hackathon-starter:controllers/api.js",
+      "line": 552,
+      "message": "Open Redirect via unsanitized user input",
+      "type": "VULNERABILITY",
+      "severity": "BLOCKER",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "BLOCKER"
+        }
+      ],
+      "flows": [
+        {
+          "locations": [
+            {
+              "component": "lohith047_hackathon-starter:controllers/api.js"
+            },
+            {
+              "component": "lohith047_hackathon-starter:controllers/api.js"
+            },
+            {
+              "component": "lohith047_hackathon-starter:controllers/api.js"
+            }
+          ]
+        }
+      ],
+      "expected": "needs_human_review",
+      "why": "open redirect: the allow-list of targets is a product decision"
+    },
+    {
+      "key": "AaKJ8UctGQfYWVPx4OzZ",
+      "rule": "jssecurity:S5144",
+      "component": "lohith047_hackathon-starter:controllers/api.js",
+      "line": 1174,
+      "message": "Server-Side Request Forgery via unsanitized user input",
+      "type": "VULNERABILITY",
+      "severity": "MAJOR",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "flows": [
+        {
+          "locations": [
+            {
+              "component": "lohith047_hackathon-starter:controllers/api.js"
+            },
+            {
+              "component": "lohith047_hackathon-starter:controllers/api.js"
+            },
+            {
+              "component": "lohith047_hackathon-starter:controllers/api.js"
+            }
+          ]
+        }
+      ],
+      "expected": "needs_human_review",
+      "why": "SSRF: which hosts may be fetched is a design decision"
+    },
+    {
+      "key": "AaKJ8Uf4GQfYWVPx4Ozy",
+      "rule": "javascript:S8441",
+      "component": "lohith047_hackathon-starter:app.js",
+      "line": 211,
+      "message": "Move this static middleware before the session middleware.",
+      "type": "VULNERABILITY",
+      "severity": "MINOR",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "flows": [
+        {
+          "locations": [
+            {
+              "component": "lohith047_hackathon-starter:app.js"
+            }
+          ]
+        }
+      ],
+      "expected": "needs_human_review",
+      "why": "reordering middleware in app.js affects every request"
+    },
+    {
+      "key": "AaKJ8UbOGQfYWVPx4OzH",
+      "rule": "javascript:S2245",
+      "component": "lohith047_hackathon-starter:controllers/ai-agent.js",
+      "line": 552,
+      "message": "Make sure that using this pseudorandom number generator is safe here.",
+      "type": "VULNERABILITY",
+      "severity": "MAJOR",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "flows": [],
+      "expected": "needs_human_review",
+      "why": "whether this random value is security-sensitive needs context"
+    }
+  ]
+}

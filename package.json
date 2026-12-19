@@ -11,7 +11,8 @@
   "scripts": {
     "test": "c8 node --test \"test/**/*.test.mjs\"",
     "test:fast": "node --test \"test/**/*.test.mjs\"",
-    "check:omega": "node scripts/check-omega-exports.mjs"
+    "check:omega": "node scripts/check-omega-exports.mjs",
+    "eval:scout": "node scripts/eval-scout.mjs"
   },
   "repository": {
     "type": "git",

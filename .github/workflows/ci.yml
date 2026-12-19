@@ -34,6 +34,13 @@ jobs:
       - name: Test with coverage
         run: npm test
 
+      # Scores Scout's tiering on 15 labelled real issues with Omega's EvalRunner. Skips itself when the
+      # ANTHROPIC_API_KEY secret is not configured.
+      - name: Scout eval (only with ANTHROPIC_API_KEY)
+        run: npm run eval:scout
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
       - name: SonarCloud scan
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
