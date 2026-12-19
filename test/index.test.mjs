@@ -17,8 +17,11 @@ const env = {
 };
 
 test("parseArgs", () => {
-  assert.deepEqual(parseArgs([]), { command: "run", tiers: undefined, limit: Infinity });
-  assert.deepEqual(parseArgs(["run", "--tiers", "t1,T2", "--limit", "1"]), { command: "run", tiers: ["T1", "T2"], limit: 1 });
+  assert.deepEqual(parseArgs([]), { command: "run", tiers: undefined, limit: Infinity, resume: false, night: undefined });
+  assert.deepEqual(parseArgs(["run", "--tiers", "t1,T2", "--limit", "1"]), { command: "run", tiers: ["T1", "T2"], limit: 1, resume: false, night: undefined });
+  assert.equal(parseArgs(["night", "--resume"]).resume, true);
+  assert.equal(parseArgs(["report", "--night", "2026-12-19"]).night, "2026-12-19");
+  assert.throws(() => parseArgs(["report", "--night", "yesterday"]), /YYYY-MM-DD/);
   assert.equal(parseArgs(["status"]).command, "status");
   assert.equal(parseArgs(["supervise", "--tiers", "T1"]).command, "supervise");
   assert.equal(parseArgs(["night"]).command, "night");

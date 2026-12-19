@@ -4,9 +4,10 @@
 //                                                       (CHAOS=on adds random worker kills)
 //   node src/index.mjs night [--tiers ..]                 the nightly entry point: checks, then supervise
 //   node src/index.mjs status                            the current night, task, step, attempt and numbers
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createDiscordClient } from "./clients/discord.mjs";
 import { createGitClient } from "./clients/git.mjs";
 import { createGithubClient } from "./clients/github.mjs";
 import { runCommand } from "./clients/exec.mjs";
@@ -16,33 +17,37 @@ import { createTirionClient } from "./clients/tirion.mjs";
 import { loadConfig, windowEndAfter } from "./config.mjs";
 import { createWorkerLock } from "./crew/lock.mjs";
 import { readChaosLog, recordChaosKill } from "./crew/metrics.mjs";
-import { describeState, pickNightId, runNight } from "./crew/night.mjs";
-import { killTree } from "./crew/processes.mjs";
+import { archiveNights, describeState, latestNightId, pickNightId, runNight } from "./crew/night.mjs";
+import { isAlive, killTree } from "./crew/processes.mjs";
+import { generateReport } from "./crew/report.mjs";
 import { EXIT, createWorkerSpawner, supervise } from "./crew/supervisor.mjs";
 import { anthropicProvider, roleModels } from "./omega/models.mjs";
 import { secretsFromEnv } from "./redact.mjs";
-import { createLogger } from "./state/log.mjs";
+import { createLogger, nightIdFor } from "./state/log.mjs";
 import { createStateStore } from "./state/store.mjs";
 
 export function parseArgs(argv) {
   const [command = "run", ...rest] = argv;
-  const opts = { command, tiers: undefined, limit: Infinity };
+  const opts = { command, tiers: undefined, limit: Infinity, resume: false, night: undefined };
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
     if (arg === "--tiers") opts.tiers = rest[++i].split(",").map((t) => t.trim().toUpperCase());
     else if (arg === "--limit") opts.limit = Number(rest[++i]);
+    else if (arg === "--resume") opts.resume = true;
+    else if (arg === "--night") opts.night = rest[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
-  if (!["run", "status", "supervise", "night"].includes(command)) throw new Error(`unknown command ${command}`);
+  if (!["run", "status", "supervise", "night", "report"].includes(command)) throw new Error(`unknown command ${command}`);
+  if (opts.night !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(opts.night ?? "")) throw new Error("--night must be YYYY-MM-DD");
   if (!(opts.limit === Infinity || (Number.isInteger(opts.limit) && opts.limit > 0))) throw new Error("--limit must be a positive integer");
   return opts;
 }
 
-export function buildContext({ root, env = process.env, now = () => new Date(), exec = runCommand, fetch = globalThis.fetch }) {
+export function buildContext({ root, env = process.env, now = () => new Date(), exec = runCommand, fetch = globalThis.fetch, nightId: chosenNight }) {
   const config = loadConfig(env, { root });
   const runsDir = resolve(root, "runs");
   const stateDir = resolve(runsDir, "state");
-  const { nightId } = pickNightId(stateDir, now(), (id) => createStateStore({ dir: stateDir, nightId: id }).load());
+  const nightId = chosenNight ?? pickNightId(stateDir, now(), (id) => createStateStore({ dir: stateDir, nightId: id }).load()).nightId;
   const store = createStateStore({ dir: stateDir, nightId, now });
   const logger = createLogger({ dir: runsDir, nightId, secrets: secretsFromEnv(env), now });
   // The supervisor fixes the window once and hands it to every worker it starts.
@@ -67,6 +72,7 @@ export function buildContext({ root, env = process.env, now = () => new Date(), 
     exec(cmd, args, { ...opts, onSpawn: (pid) => ctx.tracker.onSpawn(pid), onExit: (pid) => ctx.tracker.onExit(pid) });
   const token = config.github.token;
   ctx.clients = {
+    discord: createDiscordClient({ webhookUrl: config.discord.webhookUrl, fetch }),
     tests: createTestRunner({ dir: config.git.cloneDir, exec: tracked }),
     sonar: createSonarClient({ ...config.sonar, fetch }),
     github: createGithubClient({ repo: config.github.targetRepo, upstream: config.github.upstreamRepo, token, exec: tracked }),
@@ -112,11 +118,37 @@ export async function runWorker(ctx, opts, { env = process.env, out = console.lo
     if (ctx.config.omega.provider !== "anthropic") throw new Error("only OMEGA_MODEL_PROVIDER=anthropic is supported");
     attachModels(ctx, provider ?? anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, model: ctx.config.omega.model }));
     const state = await runNight(ctx, { tiers: opts.tiers ?? ["T1", "T2", "T3"], limit: opts.limit });
-    out(describeState(state, { chaosKills: ctx.chaosKills() }));
+    if (state && (state.phase === "reporting" || state.phase === "done")) await reportSafely(ctx);
+    out(describeState(ctx.store.load(), { chaosKills: ctx.chaosKills() }));
     return EXIT.NIGHT_DONE;
   } finally {
     lock.release();
   }
+}
+
+// The night's report must never take the worker down; a failure is logged and `report` can redo it.
+export async function reportSafely(ctx, options) {
+  try {
+    return await generateReport(ctx, options);
+  } catch (err) {
+    ctx.logger.log({ agent: "reporter", event: "REPORT_FAILED", msg: String(err.message).slice(0, 300) });
+    return null;
+  }
+}
+
+// `night` without --resume: set earlier nights aside so the workers start a fresh one.
+export function startFreshNight(ctx) {
+  const lock = (() => {
+    try {
+      return JSON.parse(readFileSync(ctx.paths.lockFile, "utf8"));
+    } catch {
+      return null;
+    }
+  })();
+  if (lock?.pid && lock.pid !== process.pid && isAlive(lock.pid)) throw new Error(`already running (pid ${lock.pid} since ${lock.startedAt})`);
+  const today = nightIdFor(ctx.now());
+  const moved = archiveNights(ctx.paths.stateDir, today, { now: ctx.now(), readState: (id) => createStateStore({ dir: ctx.paths.stateDir, nightId: id }).load() });
+  return { today, moved };
 }
 
 export function superviseNight(ctx, opts, { env = process.env, script = fileURLToPath(import.meta.url), spawnWorker, killTreeImpl = killTree, restartDelayMs } = {}) {
@@ -141,9 +173,24 @@ export function superviseNight(ctx, opts, { env = process.env, script = fileURLT
   });
 }
 
-export async function main(argv, { root = process.cwd(), env = process.env, out = console.log } = {}) {
+export async function main(argv, { root = process.cwd(), env = process.env, out = console.log, provider, fetch } = {}) {
   const opts = parseArgs(argv);
-  const ctx = buildContext({ root, env });
+  if (opts.command === "report") {
+    const stateDir = resolve(root, "runs", "state");
+    const nightId = opts.night ?? latestNightId(stateDir);
+    if (!nightId) throw new Error("no night to report on");
+    const rctx = buildContext({ root, env, nightId, ...(fetch ? { fetch } : {}) });
+    attachModels(rctx, provider ?? anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, model: rctx.config.omega.model }));
+    const res = await generateReport(rctx);
+    out(`${res.data.headline}\n${res.files.md}\n${res.files.html}\ndiscord: ${res.discord.sent ? "posted" : res.discord.reason}`);
+    return 0;
+  }
+  let ctx = buildContext({ root, env });
+  if (opts.command === "night" && !opts.resume) {
+    const { today, moved } = startFreshNight(ctx);
+    ctx = buildContext({ root, env, nightId: today });
+    if (moved.length) ctx.logger.log({ agent: "supervisor", event: "NIGHTS_ARCHIVED", msg: `fresh night: set aside ${moved.join(", ")}` });
+  }
   if (opts.command === "status") {
     out(describeState(ctx.store.load(), { chaosKills: ctx.chaosKills() }));
     return 0;
