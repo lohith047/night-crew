@@ -53,7 +53,12 @@ export function buildFixPrompt(task, { retryInstructions } = {}) {
     if (exact) lines.push(exact);
     if (retryInstructions) lines.push("", `Verifier's instructions: ${retryInstructions}`);
   }
-  lines.push("", "Answer with JSON: status (fixed or needs_human_review), summary (one sentence), filesChanged (paths).");
+  lines.push(
+    "",
+    "Finish with ONLY one JSON object and nothing else, matching this schema:",
+    JSON.stringify(FIX_RESULT_SCHEMA),
+    'Example: {"status":"fixed","summary":"Used Number.parseInt instead of parseInt.","filesChanged":["app.js"]}'
+  );
   return `${lines.join("\n")}\n`;
 }
 
@@ -147,7 +152,9 @@ export function createFixerTools(ctx, handle) {
       const files = {
         cwd: git.dir,
         promptFile,
-        outputSchemaFile: schemaFile,
+        // No --output-schema: the claude_code route refuses it. The prompt asks for this JSON instead,
+        // and the answer is checked against the same fields below.
+        jsonAnswer: true,
         resultFile: join(dir, `tirion-result-${task.attempt}.json`),
         answerFile: join(dir, `tirion-answer-${task.attempt}.md`),
       };
@@ -188,12 +195,12 @@ export function createFixerTools(ctx, handle) {
 
       if (run.action === "abort") {
         await git.resetHard("HEAD");
-        const reason = `Tirion invocation error (exit ${run.exitCode}): a Night Crew bug, not the issue`;
+        const reason = `Tirion invocation error (exit ${run.exitCode}): a Night Crew bug, not the issue${run.error ? ` (${String(run.error).slice(0, 200)})` : ""}`;
         handle.finish("fixer", "failed", reason);
         return stop(reason);
       }
-      if (run.action !== "continue") return stopForReview(`Tirion ${run.kind} (exit ${run.exitCode})`);
-      const answer = run.answer && typeof run.answer === "object" ? run.answer : null;
+      if (run.action !== "continue") return stopForReview(`Tirion ${run.kind} (exit ${run.exitCode})${run.error ? `: ${String(run.error).slice(0, 200)}` : ""}`);
+      const answer = run.answer && typeof run.answer === "object" && ["fixed", "needs_human_review"].includes(run.answer.status) ? run.answer : null;
       if (!answer) return stopForReview("Tirion gave no answer matching the result schema");
       if (answer.status !== "fixed") return stopForReview(`Tirion: ${answer.summary || "needs human review"}`);
       const changed = await git.changedFiles();

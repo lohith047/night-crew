@@ -52,6 +52,8 @@ test("classify: success, limits, interruptions, invocation errors and failures",
     [{ exitCode: 130 }, "rerun", "interrupted"],
     [{ exitCode: 2, stderr: "unexpected argument" }, "abort", "invocation_error"],
     [{ exitCode: 3 }, "abort", "invocation_error"],
+    [{ exitCode: 1, result: { outcome: { status: "failed" }, error: "cli: --output-schema is not supported for provider `claude_code`" } }, "abort", "invocation_error"],
+    [{ exitCode: 1, result: { outcome: { status: "failed" }, error: "provider: rate limit exceeded, retry after 60s" } }, "pause", "usage_limit"],
     [{ exitCode: 1, result: { permissions: { denied: 1 } } }, "needs_human_review", "permission_denied"],
     [{ exitCode: 1, stderr: "model refused" }, "needs_human_review", "failed"],
     [{ exitCode: null }, "needs_human_review", "failed"],
@@ -107,6 +109,17 @@ test("client run treats our own kill on timeout as interrupted", async () => {
   const tirion = createTirionClient({ exec, readResult: () => null });
   const out = await tirion.run({ ...paths, outputSchemaFile: "s.json" });
   assert.deepEqual([out.exitCode, out.action, out.answer, out.sessionId, out.servedModel], [143, "rerun", null, null, null]);
+});
+
+test("client parses a JSON answer without --output-schema when asked, and surfaces the error", async () => {
+  const result = { ...success, final_text: '```json\n{"status":"fixed","summary":"s","filesChanged":["app.js"]}\n```' };
+  const exec = fakeExec(() => ({ code: 0 }));
+  const out = await createTirionClient({ exec, readResult: () => result }).run({ ...paths, jsonAnswer: true });
+  assert.deepEqual(out.answer, { status: "fixed", summary: "s", filesChanged: ["app.js"] });
+  assert.equal(out.error, null);
+  assert.ok(!exec.calls[0].args.includes("--output-schema"));
+  const failed = await createTirionClient({ exec: fakeExec(() => ({ code: 1 })), readResult: () => ({ error: "cli: nope" }) }).run(paths);
+  assert.deepEqual([failed.action, failed.error], ["abort", "cli: nope"]);
 });
 
 test("client requires exec", () => {

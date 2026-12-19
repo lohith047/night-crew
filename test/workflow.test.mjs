@@ -87,6 +87,7 @@ const stopCases = [
   ["no change", { action: "continue", edit: [] }, /changed no file/],
   ["Tirion declines", { action: "continue", edit: [], answer: { status: "needs_human_review", summary: "needs a design call", filesChanged: [] } }, /Tirion: needs a design call/],
   ["no schema answer", { action: "continue", answer: null }, /no answer matching/],
+  ["answer with an unknown status", { action: "continue", answer: { status: "done", summary: "x", filesChanged: [] } }, /no answer matching/],
   ["Tirion fails", { exitCode: 1, action: "needs_human_review", kind: "failed" }, /Tirion failed \(exit 1\)/],
   ["Tirion interrupted twice", { exitCode: 143, action: "rerun", kind: "interrupted" }, /Tirion interrupted/],
 ];

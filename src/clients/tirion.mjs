@@ -40,7 +40,7 @@ export function buildTirionArgs({ cwd, promptFile, resultFile, answerFile, model
 //   abort              our own bug (bad flags, missing thing): stop the night, fix the code
 //   needs_human_review anything else
 export function classifyTirionRun({ exitCode, result = null, stderr = "" }) {
-  const signals = [result?.exit_classification, result?.outcome?.status, result?.stop_reason, result?.outcome?.error, stderr]
+  const signals = [result?.exit_classification, result?.outcome?.status, result?.stop_reason, result?.outcome?.error, result?.error, stderr]
     .filter(Boolean)
     .map(String)
     .join(" \n ");
@@ -49,6 +49,8 @@ export function classifyTirionRun({ exitCode, result = null, stderr = "" }) {
   if (exitCode !== EXIT.OK && LIMIT_TEXT.test(signals)) return { action: "pause", kind: "usage_limit" };
   if (exitCode === EXIT.SIGINT || exitCode === EXIT.SIGTERM) return { action: "rerun", kind: "interrupted" };
   if (exitCode === EXIT.USAGE || exitCode === EXIT.NOT_FOUND) return { action: "abort", kind: "invocation_error" };
+  // Tirion reports a refused invocation (an unsupported flag for the route, say) as `error: "cli: ..."`.
+  if (exitCode !== EXIT.OK && String(result?.error ?? "").startsWith("cli:")) return { action: "abort", kind: "invocation_error" };
   if (exitCode === EXIT.OK) {
     if (result && result.exit_classification && result.exit_classification !== "success") {
       return { action: "needs_human_review", kind: "unexpected_classification" };
@@ -101,7 +103,9 @@ export function readResultFile(file, read = (f) => readFileSync(f, "utf8"), exis
 export function createTirionClient({ bin = "tirion", model, timeoutSeconds = 900, exec, readResult = readResultFile }) {
   if (typeof exec !== "function") throw new Error("tirion: exec is required");
 
-  async function run({ cwd, promptFile, resultFile, answerFile, outputSchemaFile }) {
+  // jsonAnswer: parse the final text as JSON even without --output-schema (routes such as
+  // claude_code refuse --output-schema, so the prompt asks for JSON instead).
+  async function run({ cwd, promptFile, resultFile, answerFile, outputSchemaFile, jsonAnswer = false }) {
     const args = buildTirionArgs({ cwd, promptFile, resultFile, answerFile, model, timeoutSeconds, outputSchemaFile });
     // A little longer than --timeout so Tirion can write its own terminal record first.
     const res = await exec(bin, args, { timeoutMs: (timeoutSeconds + 60) * 1000 });
@@ -112,7 +116,8 @@ export function createTirionClient({ bin = "tirion", model, timeoutSeconds = 900
       exitCode,
       ...verdict,
       result,
-      answer: parseAnswer(result, { json: Boolean(outputSchemaFile) }),
+      answer: parseAnswer(result, { json: jsonAnswer || Boolean(outputSchemaFile) }),
+      error: result?.error ?? null,
       sessionId: result?.session_id ?? null,
       servedModel: result?.usage?.turn?.provider_requests?.at(-1)?.served_model ?? null,
     };
