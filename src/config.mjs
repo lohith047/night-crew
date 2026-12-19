@@ -84,7 +84,7 @@ export function loadConfig(env = process.env, { root = process.cwd() } = {}) {
       model: get("TIRION_MODEL") || "claude-sonnet-5-5",
       timeoutSeconds: positiveInt(get("TIRION_TIMEOUT_SECONDS"), 900, "TIRION_TIMEOUT_SECONDS", errors),
     },
-    omega: { provider: get("OMEGA_MODEL_PROVIDER"), model: get("OMEGA_MODEL"), apiKey: get("OMEGA_MODEL_API_KEY") },
+    omega: { provider: get("OMEGA_MODEL_PROVIDER") || "anthropic", model: get("OMEGA_MODEL") || "claude-haiku-5-5" },
     discord: { webhookUrl: get("DISCORD_WEBHOOK_URL") },
   };
   if (errors.length) throw new ConfigError(errors);

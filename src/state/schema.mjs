@@ -145,14 +145,33 @@ export const TASK_SCHEMA = {
     attempt: { type: "integer", minimum: 1, maximum: MAX_ATTEMPTS },
     status: { enum: [...TASK_STATUSES] },
     branch: optStr,
+    baseSha: optStr,
     commitSha: optStr,
     pr: { type: ["object", "null"] },
     gate: { type: ["object", "null"] },
     tirion: { type: ["object", "null"] },
     retryInstructions: optStr,
     reason: optStr,
+    // Per-attempt fix record: { attempt, startedAt, fixedAt, files, summary }. startedAt without fixedAt
+    // means a Tirion run was interrupted, so the clone must be reset before the next run.
+    fix: { type: ["object", "null"] },
+    pauseCount: { type: "integer", minimum: 0 },
+    commentPosted: { type: "boolean" },
     history: { type: "array", items: HISTORY_ENTRY },
     checkpoint: { type: ["object", "null"] },
+  },
+};
+
+const USAGE_CALL = {
+  type: "object",
+  required: ["agent", "at", "inputTokens", "outputTokens"],
+  properties: {
+    agent: str,
+    task: optStr,
+    at: time,
+    model: str,
+    inputTokens: { type: "integer", minimum: 0 },
+    outputTokens: { type: "integer", minimum: 0 },
   },
 };
 
@@ -190,6 +209,17 @@ export const STATE_SCHEMA = {
     },
     tasks: { type: "array", items: TASK_SCHEMA },
     openPrByFile: { type: "object", additionalProperties: { type: "integer", minimum: 1 } },
+    // Open issues on the base branch when the night started, by type and by severity.
+    baseline: {
+      type: ["object", "null"],
+      properties: {
+        at: time,
+        total: { type: "integer", minimum: 0 },
+        byType: { type: "object", additionalProperties: { type: "integer", minimum: 0 } },
+        bySeverity: { type: "object", additionalProperties: { type: "integer", minimum: 0 } },
+      },
+    },
+    usage: { type: "object", required: ["calls"], properties: { calls: { type: "array", items: USAGE_CALL } } },
   },
 };
 
@@ -208,5 +238,7 @@ export function createNightState({ nightId, startedAt, target }) {
     scout: { fetched: 0, queued: 0, skipped: [] },
     tasks: [],
     openPrByFile: {},
+    baseline: null,
+    usage: { calls: [] },
   };
 }
