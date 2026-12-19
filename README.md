@@ -77,6 +77,8 @@ sent). Each call's tokens are recorded in state against its role, so the report 
 - **One worker at a time.** `runs/state/worker.lock` records the worker PID, every child PID it starts and its start
   time. A second worker exits with `already running`; a dead holder's leftover tree (Tirion, `npm test`) is killed
   with `taskkill /T /F` and a stale `.git/index.lock` removed before resuming.
+- **Memory of failures.** An issue that failed or needed a human on an earlier night is never retried blindly;
+  it goes to the "needs you" list with the night and the reason.
 - **Chaos-tested resume.** Progress is saved atomically after every step, and every step that touches the outside
   world checks first (branch exists? commit made? PR open? already merged?). A SIGKILL at any instant repeats at most
   the step in flight. Proven live: 4 random `CHAOS_KILL`s in a 30-minute run, each followed by `RESUMED`, nothing redone.
@@ -103,6 +105,9 @@ node src/index.mjs supervise             # keep a worker running until the windo
 node src/index.mjs run                   # one worker: scout, fix, verify, merge, patrol, report
 node src/index.mjs status                # current night, task, step, attempt and the night's numbers
 node src/index.mjs report [--night YYYY-MM-DD]   # (re)write the morning report; Discord is posted once per night
+node src/index.mjs tick                  # for a 15-minute OS trigger: runs `night` only when Omega's daily schedule is due
+node src/index.mjs trace <taskId> [--night YYYY-MM-DD]   # one task's Omega trace as a tree (steps, runs, tools, handoffs)
+npm run eval:scout                       # score Scout's tiering on 15 labelled real issues (needs ANTHROPIC_API_KEY)
 npm test                                 # node:test under c8, ≥80% line coverage, lcov for SonarCloud
 ```
 
@@ -118,11 +123,24 @@ re-analysis (`VERIFIED_FIXED`), rebases PRs left behind by merges (re-running te
 to `night-crew/*` only), re-runs Scout every 30 minutes, and logs a `HEARTBEAT` every 10 minutes on its own timer.
 When the window closes it records the end counts and writes the report.
 
-Windows Task Scheduler (documented, not installed by Night Crew):
+Both `night` and `tick` go through Omega's durable task schedule (`runDueOmegaDurableTaskSchedules`, the cookbook 41
+pattern; state in `runs/state/schedule.json`). `night` forces the plan, so it always runs as before; `tick` runs a
+night only when the daily schedule is due and the time is inside `NIGHT_WINDOW_START`–`NIGHT_WINDOW_END`. The same
+due run is never queued twice, `lastRunAt` only moves forward when a night finishes (a crashed night is due again on
+the next tick), and a live supervisor (`runs/state/supervisor.lock`) blocks a second night.
+
+Windows Task Scheduler (documented, not installed by Night Crew). Either start the night at a fixed time:
 
 ```bat
 schtasks /Create /TN "Night Crew" /SC DAILY /ST 23:00 /RL LIMITED /F ^
   /TR "cmd /c cd /d C:\Users\lohit\Stuff\Night_Shift\night-crew && node src\index.mjs night >> runs\state\scheduler.out 2>&1"
+```
+
+or tick every 15 minutes and let Omega's schedule decide (survives a missed or crashed start):
+
+```bat
+schtasks /Create /TN "Night Crew tick" /SC MINUTE /MO 15 /RL LIMITED /F ^
+  /TR "cmd /c cd /d C:\Users\lohit\Stuff\Night_Shift\night-crew && node src\index.mjs tick >> runs\state\scheduler.out 2>&1"
 ```
 
 Run it under your own account with "Run whether user is logged on or not" so `gh`, git and Tirion find your
@@ -141,6 +159,13 @@ credentials. Remove with `schtasks /Delete /TN "Night Crew" /F`. Cron equivalent
   [#7](https://github.com/lohith047/hackathon-starter/pull/7), [#8](https://github.com/lohith047/hackathon-starter/pull/8).
 - **SonarCloud:** the target [`lohith047_hackathon-starter`](https://sonarcloud.io/project/overview?id=lohith047_hackathon-starter)
   and Night Crew itself [`lohith047_night-crew`](https://sonarcloud.io/project/overview?id=lohith047_night-crew).
+- **Memory across nights:** [`runs/memory/night-crew-memory.json`](runs/memory/night-crew-memory.json), an Omega
+  portable memory bundle (sealed and verified on load) with every task outcome and each night's numbers.
+- **Traces:** `runs/traces/<night>.jsonl`, one redacted Omega trace event per line; `node src/index.mjs trace <task>`.
+- **Scout eval:** [`evals/scout-dataset.json`](evals/scout-dataset.json) (15 real issues, hand-labelled) and
+  [`evals/scout-eval-result.json`](evals/scout-eval-result.json). Last run on Claude Haiku 5.5 (2026-12-20):
+  **tier accuracy 73% (11/15), 0 unsafe** (no issue a human would review was queued for an unattended fix),
+  Omega `EvalRunner` procedure score 1.00 (15/15). All four misses were *more* cautious than the label.
 - **Tests:** `test/chaos.test.mjs` (SIGKILL during and after the Tirion step) and `test/supervisor.test.mjs` (the
   supervisor's chaos kill hits a real worker mid-task; the next worker resumes and repeats only the interrupted run).
 
@@ -150,8 +175,24 @@ credentials. Remove with `schtasks /Delete /TN "Night Crew" /F`. Cron equivalent
   `defineWorkflow` with `agentStep` / `toolStep` and explicit `workflowEdge`s, `handoffs: "route"` so the Verifier's
   `omega_handoff` is routed to the Fixer's retry step, `AgentWorkflowRunner` with an `onEvent` checkpoint saver and
   `resume()` (the crash-safe pattern of cookbook 39), `AnthropicMessagesProvider` for Haiku, and
-  `@future-agi/omega-core/testing` (`functionModel`) for keyless tests. The schedule follows cookbook 41: an OS
-  scheduler starts the run; Omega does the work.
+  `@future-agi/omega-core/testing` (`functionModel`) for keyless tests.
+  - **Memory** (`@future-agi/omega-memory`): every task outcome (rule, file, tier, merged / needs human review /
+    failed and why) and each night's numbers are `put` into an `InMemoryMemoryStore` and saved as a portable memory
+    bundle (`exportPortableMemoryBundleFromStore`, re-loaded with `parsePortableMemoryBundle` +
+    `importPortableMemoryBundle`, which refuse a tampered file). Scout marks an issue that failed on an earlier night
+    *needs human review* ("failed on <night>: <reason>") instead of retrying it; the Fixer's Tirion prompt gets a
+    one-line lesson for the rule; the Reporter's "compared with last night" table comes from memory and state.
+    `FileMemoryStore` was the first choice, but every write takes a symlink lock, which Windows refuses (`EPERM`)
+    without Developer Mode, so the store is saved through the bundle API instead.
+  - **Tracing**: every `OmegaRuntime` (Scout, each task's workflow, Reporter) records into one `TraceSink` per night,
+    `runs/traces/<night>.jsonl`, redacted and stamped with the task; `trace <task>` renders workflow steps, agent
+    runs, model turns with tokens, tool calls, handoffs and checkpoints as a tree. With `FI_API_KEY` and
+    `FI_SECRET_KEY` set, Omega's `FutureAgiTraceSink` is added beside it through `CompositeTraceSink`.
+  - **Scheduling**: `planNight` drives `runDueOmegaDurableTaskSchedules` with a daily `OmegaDurableTaskSchedule` and a
+    queue port that refuses a `scheduleRunKey` it has already queued (cookbook 41).
+  - **Evals**: `EvalRunner` runs the real Scout agent (same instructions, tool names and model) once per labelled
+    issue, with `tool.sequence` and `trace.max_turns` judges; tier accuracy and "unsafe" are computed from what Scout
+    submitted. CI runs it only when the `ANTHROPIC_API_KEY` secret is set.
 - **Tirion**: headless (`--prompt @file --mode build --access workspace --prompt-permission-mode fail-on-ask
   --format result-json --result-file … --build-base-model claude-sonnet-5-5 --timeout`). The result file's
   `exit_code`, `exit_classification`, `final_text` and `claude_limit` drive continue / pause / rerun / human review.
