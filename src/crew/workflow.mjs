@@ -8,7 +8,7 @@
 // every tool checks the saved state before acting.
 import { AgentWorkflowRunner, OmegaRuntime, ToolRegistry, agentStep, defineWorkflow, inputStep, outputStep, tool, toolStep, workflowEdge } from "@future-agi/omega-core";
 import { createFixerTools, fixerAgent } from "../agents/fixer.mjs";
-import { registerAll } from "../agents/scout.mjs";
+import { registerAll, traceOptions } from "../agents/scout.mjs";
 import { createVerifierTools, giveUpWith, verifierAgents } from "../agents/verifier.mjs";
 import { autoMerge } from "./patrol.mjs";
 import { bump, createTaskHandle, isSettled, isTerminal } from "./task-handle.mjs";
@@ -116,7 +116,7 @@ export async function runTask(ctx, taskId, { verifierOptions } = {}) {
   const { workflow, agents, tools } = taskWorkflow(ctx, handle, verifierOptions);
   const registry = new ToolRegistry();
   for (const t of tools) registry.register(t);
-  const runtime = new OmegaRuntime({ tools: registry, providers: registerAll(ctx.providers) });
+  const runtime = new OmegaRuntime({ tools: registry, providers: registerAll(ctx.providers), ...traceOptions(ctx) });
   const runner = new AgentWorkflowRunner({ runtime, agents, onEvent: checkpointSaver(handle), journal: false });
 
   let out;
@@ -127,7 +127,7 @@ export async function runTask(ctx, taskId, { verifierOptions } = {}) {
     out = await runner.resume(workflow, { input: saved.state.input }, { checkpoint: saved });
   } else {
     handle.log("crew", "TASK_START", `${task.tier} ${task.issue.rule} ${task.issue.file}:${task.issue.line ?? "-"}`);
-    out = await runner.run(workflow, { input: { taskId } });
+    out = await runner.run(workflow, { input: { taskId }, metadata: { taskId, night: ctx.nightId } });
   }
   ctx.currentTaskId = null;
   if (out.status !== "succeeded") {

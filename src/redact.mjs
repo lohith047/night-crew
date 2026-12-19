@@ -13,10 +13,10 @@ const PATTERNS = [
 ];
 
 const BEARER = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
-const KEY_VALUE = /\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY|WEBHOOK_URL))=("[^"]*"|\S+)/g;
+const KEY_VALUE = /\b([A-Z0-9_]*(?:TOKEN|SECRET|SECRET_KEY|PASSWORD|API_KEY|WEBHOOK_URL))=("[^"]*"|\S+)/g;
 const URL_CREDENTIALS = /(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/:@]+:[^\s/@]+@/gi;
 
-const SECRET_ENV_NAME = /(TOKEN|SECRET|PASSWORD|API_KEY|WEBHOOK_URL)$/;
+const SECRET_ENV_NAME = /(TOKEN|SECRET|SECRET_KEY|PASSWORD|API_KEY|WEBHOOK_URL)$/;
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);

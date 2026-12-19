@@ -49,7 +49,7 @@ export function baselineFrom(issues, at) {
   return { at, total: issues.length, byType: count("type"), bySeverity: count("severity") };
 }
 
-const compact = (issue) => ({
+export const compact = (issue) => ({
   key: issue.key,
   rule: issue.rule,
   file: fileOf(issue),
@@ -112,12 +112,13 @@ export function applyClassifications(candidates, classifications, { tiers = ["T1
 
 // Scout runs at night start and again every 30 minutes. Each run classifies only candidates it has not
 // classified before (cached in state.scout.classified), then queues new tasks deterministically.
-export function createScoutTools(ctx, { issues = null } = {}) {
+// `exclude` holds issue keys memory says failed on an earlier night; they never reach the agent.
+export function createScoutTools(ctx, { issues = null, exclude = new Set() } = {}) {
   const load = async () => (issues ??= await ctx.clients.sonar.listOpenIssues());
   const classifiedKeys = () => new Set(Object.keys(ctx.store.load().scout.classified ?? {}));
   const unclassified = async () => {
     const known = classifiedKeys();
-    return prefilter(await load()).candidates.filter((c) => !known.has(c.key));
+    return prefilter(await load()).candidates.filter((c) => !known.has(c.key) && !exclude.has(c.key));
   };
   const log = (event, msg) => ctx.logger.log({ agent: "scout", event, msg });
 
@@ -209,13 +210,26 @@ export function scoutWorkflow(ctx, opts = {}) {
 // agent (none: no model call at all), and only issues that are not tasks yet are queued.
 export async function runScout(ctx, { tiers = ["T1", "T2", "T3"], limit = Infinity } = {}) {
   const all = await ctx.clients.sonar.listOpenIssues();
-  const { candidates, rejected } = prefilter(all);
+  const filtered = prefilter(all);
+  const rejected = [...filtered.rejected];
+  // Memory across nights: an issue that failed or needed a human on an earlier night is not retried blindly.
+  const exclude = new Set();
+  const existingIds = new Set(ctx.store.load().tasks.map((t) => t.id));
+  for (const c of filtered.candidates) {
+    if (existingIds.has(c.key)) continue;
+    const prior = await ctx.memory?.priorFailure(c.key, ctx.nightId);
+    if (!prior) continue;
+    exclude.add(c.key);
+    rejected.push({ issueKey: c.key, reason: `needs_human_review: failed on ${prior.night}: ${prior.reason ?? prior.status}` });
+  }
+  if (exclude.size) ctx.logger.log({ agent: "scout", event: "MEMORY_SKIPPED", msg: `${exclude.size} issue(s) failed on an earlier night; marked needs_human_review instead of a blind retry` });
+  const candidates = filtered.candidates.filter((c) => !exclude.has(c.key));
   const known = new Set(Object.keys(ctx.store.load().scout.classified ?? {}));
   const fresh = candidates.filter((c) => !known.has(c.key));
-  const { workflow, agents, tools } = scoutWorkflow(ctx, { issues: all, classify: fresh.length > 0 });
+  const { workflow, agents, tools } = scoutWorkflow(ctx, { issues: all, exclude, classify: fresh.length > 0 });
   const registry = new ToolRegistry();
   for (const t of tools) registry.register(t);
-  const runtime = new OmegaRuntime({ tools: registry, providers: registerAll(ctx.providers) });
+  const runtime = new OmegaRuntime({ tools: registry, providers: registerAll(ctx.providers), ...traceOptions(ctx) });
   const runner = new AgentWorkflowRunner({ runtime, agents, journal: false });
   ctx.currentTaskId = null;
   const out = await runner.run(workflow, { input: {} });
@@ -250,6 +264,12 @@ export async function runScout(ctx, { tiers = ["T1", "T2", "T3"], limit = Infini
     throw new Error(`scout did not submit tiers for ${missing.length} candidate(s) (workflow ${out.status}${error ? `: ${error}` : ""})`);
   }
   return { ...ctx.store.load().scout, newlyQueued: queued.length };
+}
+
+// The night's trace sink, when the context has one (runs/traces/<night>.jsonl); environment tracing
+// (Future AGI with FI_API_KEY + FI_SECRET_KEY) is attached by the sink itself, not by the runtime.
+export function traceOptions(ctx) {
+  return ctx.trace ? { trace: ctx.trace, autoTracing: false } : {};
 }
 
 export function registerAll(providers) {

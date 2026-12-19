@@ -1,7 +1,7 @@
 // Reporter's voice: an Omega agent (Haiku) that writes one short handover paragraph. It never supplies
 // a number: it is told the night in words, and any sentence it writes with a number in it is dropped.
 import { AgentWorkflowRunner, OmegaRuntime, ToolRegistry, agent, agentStep, defineWorkflow, inputStep, outputStep } from "@future-agi/omega-core";
-import { registerAll } from "./scout.mjs";
+import { registerAll, traceOptions } from "./scout.mjs";
 
 export const REPORTER_INSTRUCTIONS = [
   "You are Reporter, the night-shift worker on Night Crew handing over to the day shift.",
@@ -46,7 +46,7 @@ export async function writeNarrative(ctx, data) {
     name: "Night Crew report",
     steps: [inputStep("in"), agentStep("voice", reporter, { input: `Tonight, in words:\n${factsInWords(data)}\n\nWrite the handover paragraph.` }), outputStep("out")],
   });
-  const runtime = new OmegaRuntime({ tools: new ToolRegistry(), providers: registerAll(ctx.providers) });
+  const runtime = new OmegaRuntime({ tools: new ToolRegistry(), providers: registerAll(ctx.providers), ...traceOptions(ctx) });
   const runner = new AgentWorkflowRunner({ runtime, agents: [reporter.spec], journal: false });
   ctx.currentTaskId = null;
   const out = await runner.run(workflow, { input: {} });
