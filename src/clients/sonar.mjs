@@ -86,5 +86,23 @@ export function createSonarClient({ hostUrl = "https://sonarcloud.io", token, or
     return { status, passed: status === "OK", conditions, failing: conditions.filter((c) => c.status === "ERROR") };
   }
 
-  return { searchIssues, listOpenIssues, listPullRequests, pullRequestAnalysis, qualityGate };
+  // One issue by key, whatever its status (checked live: closed issues are returned too).
+  async function issue(key) {
+    const body = await get("/api/issues/search", { issues: key, organization: org });
+    return body.issues?.[0] ?? null;
+  }
+
+  // Latest analysis of a branch (checked live: /api/project_branches/list gives analysisDate and commit.sha).
+  async function branchAnalysis(name) {
+    const body = await get("/api/project_branches/list", { project: projectKey });
+    const branch = (body.branches ?? []).find((b) => b.name === name);
+    return branch?.analysisDate ? { analysisDate: branch.analysisDate, commitSha: branch.commit?.sha ?? null } : null;
+  }
+
+  return { searchIssues, listOpenIssues, listPullRequests, pullRequestAnalysis, qualityGate, issue, branchAnalysis };
+}
+
+// Sonar writes offsets as +0000; Date.parse wants +00:00.
+export function parseSonarDate(text) {
+  return Date.parse(String(text).replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
 }

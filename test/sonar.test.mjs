@@ -106,6 +106,20 @@ test("HTTP errors are typed; 429 and 5xx are retryable", async () => {
   await assert.rejects(createSonarClient({ projectKey, fetch }).listPullRequests(), (err) => err.retryable === true && /network error/.test(err.message));
 });
 
+test("issue by key and branch analysis use the live-verified endpoints", async () => {
+  const fetch = fakeFetch({
+    "/api/issues/search": (u) => ({ body: { issues: u.searchParams.get("issues") === "K1" ? [{ key: "K1", status: "CLOSED", resolution: "FIXED" }] : [] } }),
+    "/api/project_branches/list": () => ({ body: { branches: [{ name: "master", isMain: true, analysisDate: "2026-12-18T16:16:28+0000", commit: { sha: "45829bb" } }, { name: "x" }] } }),
+  });
+  const sonar = createSonarClient({ org: "lohith047", projectKey, fetch });
+  assert.equal((await sonar.issue("K1")).status, "CLOSED");
+  assert.equal(await sonar.issue("K2"), null);
+  assert.equal(fetch.calls[0].url.searchParams.get("organization"), "lohith047");
+  assert.deepEqual(await sonar.branchAnalysis("master"), { analysisDate: "2026-12-18T16:16:28+0000", commitSha: "45829bb" });
+  assert.equal(await sonar.branchAnalysis("x"), null);
+  assert.equal(await sonar.branchAnalysis("nope"), null);
+});
+
 test("requires a project key", () => {
   assert.throws(() => createSonarClient({}), /projectKey/);
 });

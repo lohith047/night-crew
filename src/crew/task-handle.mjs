@@ -8,6 +8,12 @@ export function isTerminal(task) {
   return TERMINAL_STATUSES.has(task.status);
 }
 
+// Adds n to a night counter; call inside the same store update as the change it counts.
+export function bump(state, key, n = 1) {
+  state.metrics ??= {};
+  state.metrics[key] = (state.metrics[key] ?? 0) + n;
+}
+
 export function createTaskHandle(ctx, taskId) {
   const find = (state) => {
     const task = state?.tasks.find((t) => t.id === taskId);
@@ -34,9 +40,11 @@ export function createTaskHandle(ctx, taskId) {
   }
 
   // Records a numbered step (and any extra fields) in one atomic save, then logs it.
+  // `extra` is fields to set, or a function (task, state) that changes both in the same save.
   function step(agent, name, note, extra = {}) {
-    update((task) => {
-      Object.assign(task, extra);
+    update((task, state) => {
+      if (typeof extra === "function") extra(task, state);
+      else Object.assign(task, extra);
       recordStep(task, name, note === undefined ? { at: at() } : { at: at(), note });
     });
     log(agent, "STEP_DONE", note === undefined ? name : `${name}: ${note}`);

@@ -110,9 +110,15 @@ export function applyClassifications(candidates, classifications, { tiers = ["T1
   return { queued, skipped };
 }
 
-export function createScoutTools(ctx, { tiers, limit }) {
-  let issues = null;
+// Scout runs at night start and again every 30 minutes. Each run classifies only candidates it has not
+// classified before (cached in state.scout.classified), then queues new tasks deterministically.
+export function createScoutTools(ctx, { issues = null } = {}) {
   const load = async () => (issues ??= await ctx.clients.sonar.listOpenIssues());
+  const classifiedKeys = () => new Set(Object.keys(ctx.store.load().scout.classified ?? {}));
+  const unclassified = async () => {
+    const known = classifiedKeys();
+    return prefilter(await load()).candidates.filter((c) => !known.has(c.key));
+  };
   const log = (event, msg) => ctx.logger.log({ agent: "scout", event, msg });
 
   const recordBaseline = tool({
@@ -133,9 +139,9 @@ export function createScoutTools(ctx, { tiers, limit }) {
 
   const getCandidates = tool({
     name: "get_candidates",
-    description: "Open SonarQube issues that passed the safety pre-filter, with each one's maximum tier.",
+    description: "Open SonarQube issues that passed the safety pre-filter and are not classified yet, with each one's maximum tier.",
     inputSchema: {},
-    execute: async () => prefilter(await load()).candidates.map(compact),
+    execute: async () => (await unclassified()).map(compact),
   });
 
   const submitTiers = tool({
@@ -162,27 +168,23 @@ export function createScoutTools(ctx, { tiers, limit }) {
       },
     },
     execute: async ({ classifications }) => {
-      const state = ctx.store.load();
-      if (state.phase !== "scouting") return { accepted: false, reason: "scouting already finished tonight" };
-      const all = await load();
-      const { candidates, rejected } = prefilter(all);
-      const { queued, skipped } = applyClassifications(candidates, classifications, { tiers, limit, at: ctx.now().toISOString() });
+      const open = new Set((await unclassified()).map((c) => c.key));
+      const accepted = classifications.filter((c) => open.has(c.key));
+      // Safe to repeat: classifications are stored by issue key; queueing happens after the agent, in code.
       ctx.store.update((s) => {
-        s.tasks = queued;
-        s.scout = { fetched: all.length, queued: queued.length, skipped: [...rejected, ...skipped] };
-        s.phase = "fixing";
+        s.scout.classified = { ...s.scout.classified };
+        for (const c of accepted) s.scout.classified[c.key] = { tier: c.tier, reason: c.reason };
       });
-      for (const t of queued) ctx.logger.log({ agent: "scout", task: t.id, step: 1, attempt: 1, event: "QUEUED", msg: `${t.tier} ${t.issue.rule} ${t.issue.file}:${t.issue.line}` });
-      log("SCOUT_DONE", `fetched=${all.length} candidates=${candidates.length} queued=${queued.length} skipped=${rejected.length + skipped.length}`);
-      return { accepted: true, queued: queued.length };
+      return { accepted: accepted.length, ignored: classifications.length - accepted.length };
     },
   });
 
   return { recordBaseline, getCandidates, submitTiers };
 }
 
-export function scoutWorkflow(ctx, opts) {
+export function scoutWorkflow(ctx, opts = {}) {
   const tools = createScoutTools(ctx, opts);
+  const classify = opts.classify !== false;
   const scout = agent({
     id: "scout",
     name: "Scout",
@@ -196,28 +198,58 @@ export function scoutWorkflow(ctx, opts) {
     steps: [
       inputStep("in"),
       toolStep("baseline", tools.recordBaseline, { arguments: {} }),
-      agentStep("classify", scout, { input: "Classify tonight's candidates.", retry: ctx.agentRetry ?? { maxAttempts: 3, backoffMs: 20_000, backoffFactor: 2 } }),
+      ...(classify ? [agentStep("classify", scout, { input: "Classify tonight's new candidates.", retry: ctx.agentRetry ?? { maxAttempts: 3, backoffMs: 20_000, backoffFactor: 2 } })] : []),
       outputStep("out"),
     ],
   });
   return { workflow, agents: [scout.spec], tools: Object.values(tools) };
 }
 
-// Runs the scout workflow. Safe to repeat: the baseline is kept, and submit_tiers only applies while
-// the night is still in the scouting phase.
-export async function runScout(ctx, { tiers, limit } = {}) {
-  const { workflow, agents, tools } = scoutWorkflow(ctx, { tiers, limit });
+// Runs one scout round. Safe to repeat: the baseline is kept, only unclassified candidates go to the
+// agent (none: no model call at all), and only issues that are not tasks yet are queued.
+export async function runScout(ctx, { tiers = ["T1", "T2", "T3"], limit = Infinity } = {}) {
+  const all = await ctx.clients.sonar.listOpenIssues();
+  const { candidates, rejected } = prefilter(all);
+  const known = new Set(Object.keys(ctx.store.load().scout.classified ?? {}));
+  const fresh = candidates.filter((c) => !known.has(c.key));
+  const { workflow, agents, tools } = scoutWorkflow(ctx, { issues: all, classify: fresh.length > 0 });
   const registry = new ToolRegistry();
   for (const t of tools) registry.register(t);
   const runtime = new OmegaRuntime({ tools: registry, providers: registerAll(ctx.providers) });
   const runner = new AgentWorkflowRunner({ runtime, agents, journal: false });
   ctx.currentTaskId = null;
   const out = await runner.run(workflow, { input: {} });
+
   const state = ctx.store.load();
-  if (state.phase === "scouting") {
-    throw new Error(`scout did not submit tiers (workflow ${out.status}${out.steps.at(-1)?.error ? `: ${out.steps.at(-1).error}` : ""})`);
+  const classified = state.scout.classified ?? {};
+  const existing = new Set(state.tasks.map((t) => t.id));
+  const classifications = Object.entries(classified).map(([key, c]) => ({ key, ...c }));
+  const { queued, skipped } = applyClassifications(
+    candidates.filter((c) => !existing.has(c.key) && classified[c.key]),
+    classifications,
+    { tiers, limit: Math.max(0, limit - state.tasks.length), at: ctx.now().toISOString() }
+  );
+  const missing = fresh.filter((c) => !classified[c.key]);
+  ctx.store.update((s) => {
+    s.tasks.push(...queued);
+    s.scout = {
+      ...s.scout,
+      fetched: all.length,
+      queued: s.tasks.length,
+      skipped: [...rejected, ...skipped, ...missing.map((c) => ({ issueKey: c.key, reason: "needs_human_review: not classified by Scout" }))],
+      lastRunAt: ctx.now().toISOString(),
+    };
+    if (s.phase === "scouting") s.phase = "fixing";
+    s.metrics ??= {};
+    s.metrics.scoutRounds = (s.metrics.scoutRounds ?? 0) + 1;
+  });
+  for (const t of queued) ctx.logger.log({ agent: "scout", task: t.id, step: 1, attempt: 1, event: "QUEUED", msg: `${t.tier} ${t.issue.rule} ${t.issue.file}:${t.issue.line}` });
+  ctx.logger.log({ agent: "scout", event: "SCOUT_DONE", msg: `fetched=${all.length} candidates=${candidates.length} new=${fresh.length} queued=${queued.length} tasks=${state.tasks.length + queued.length}` });
+  if (missing.length) {
+    const error = out.steps.findLast((s) => s.error)?.error;
+    throw new Error(`scout did not submit tiers for ${missing.length} candidate(s) (workflow ${out.status}${error ? `: ${error}` : ""})`);
   }
-  return state.scout;
+  return { ...ctx.store.load().scout, newlyQueued: queued.length };
 }
 
 export function registerAll(providers) {

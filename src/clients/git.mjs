@@ -22,9 +22,10 @@ export function createGitClient({ cloneDir, workRoot = resolve("work"), exec, to
   if (typeof exec !== "function") throw new GitError("git: exec is required");
   const env = token ? { GH_TOKEN: token } : undefined;
 
-  async function git(args, { allowFail = false, auth = false } = {}) {
+  async function git(args, { allowFail = false, auth = false, lease = false } = {}) {
     for (const arg of args) {
-      if (FORBIDDEN_ARGS.has(arg)) {
+      const leaseArg = lease && arg.startsWith("--force-with-lease=refs/heads/night-crew/");
+      if (FORBIDDEN_ARGS.has(arg) || (arg.startsWith("--force") && !leaseArg) || arg === "--no-verify") {
         throw new GitError(`git: ${arg} is not allowed`);
       }
     }
@@ -103,5 +104,27 @@ export function createGitClient({ cloneDir, workRoot = resolve("work"), exec, to
     await git(["push", "origin", `${branch}:refs/heads/${branch}`], { auth: true });
   }
 
-  return { dir, fetch, headSha, currentBranch, branchExists, remoteBranchSha, checkoutBranch, resetHard, changedFiles, diffNames, lastCommitMessage, commit, push };
+  // True when `ancestor` is already contained in `ref`.
+  async function isAncestor(ancestor, ref = "HEAD") {
+    return (await git(["merge-base", "--is-ancestor", ancestor, ref], { allowFail: true })).code === 0;
+  }
+
+  // Rebases the checked-out branch onto `onto`. A conflict is aborted and reported, never left behind.
+  async function rebase(onto) {
+    const res = await git(["rebase", onto], { allowFail: true });
+    if (res.code === 0) return { ok: true };
+    await git(["rebase", "--abort"], { allowFail: true });
+    return { ok: false, conflict: true, detail: (res.stdout + res.stderr).trim().slice(-400) };
+  }
+
+  // Updates a rebased Night Crew branch on the fork. Only night-crew/* branches, and only when the fork
+  // still has the commit we rebased from (--force-with-lease), so nobody else's work is overwritten.
+  async function pushRebased(branch, expectedRemoteSha) {
+    checkBranch(branch);
+    if (!branch.startsWith("night-crew/")) throw new GitError(`git: refusing to rewrite ${branch}`);
+    if (!/^[0-9a-f]{7,40}$/.test(expectedRemoteSha ?? "")) throw new GitError("git: pushRebased needs the expected remote sha");
+    await git(["push", `--force-with-lease=refs/heads/${branch}:${expectedRemoteSha}`, "origin", `${branch}:refs/heads/${branch}`], { auth: true, lease: true });
+  }
+
+  return { dir, isAncestor, rebase, pushRebased, fetch, headSha, currentBranch, branchExists, remoteBranchSha, checkoutBranch, resetHard, changedFiles, diffNames, lastCommitMessage, commit, push };
 }

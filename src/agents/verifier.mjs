@@ -2,7 +2,7 @@
 // for SonarCloud's PR analysis and gate. Green: ready. Red on attempt 1: hand off to Fixer with the
 // exact failing conditions. Red on attempt 2: needs_human_review, reason commented on the PR.
 import { agent, tool } from "@future-agi/omega-core";
-import { isTerminal } from "../crew/task-handle.mjs";
+import { bump, isTerminal } from "../crew/task-handle.mjs";
 import { formatFailingConditions } from "./fixer.mjs";
 
 const RULES = [
@@ -115,9 +115,10 @@ export function createVerifierTools(ctx, handle, { pollMs = 30_000, gateTimeoutM
         handle.step("verifier", "analysis_done", `analysed ${analysis.analysisDate}`);
       }
       const gate = await sonar.qualityGate({ pullRequest: task.pr.number });
-      handle.step("verifier", "gate_checked", `gate ${gate.status}${gate.failing.length ? ` failing: ${gate.failing.map((c) => c.metric).join(", ")}` : ""}`, {
-        gate: { status: gate.status, commitSha: task.commitSha, analysisDate: analysis.analysisDate, conditions: gate.conditions, failing: gate.failing },
-        retryInstructions: gate.passed ? task.retryInstructions ?? null : formatFailingConditions({ failing: gate.failing }),
+      handle.step("verifier", "gate_checked", `gate ${gate.status}${gate.failing.length ? ` failing: ${gate.failing.map((c) => c.metric).join(", ")}` : ""}`, (t, s) => {
+        t.gate = { status: gate.status, commitSha: task.commitSha, analysisDate: analysis.analysisDate, conditions: gate.conditions, failing: gate.failing };
+        t.retryInstructions = gate.passed ? task.retryInstructions ?? null : formatFailingConditions({ failing: gate.failing });
+        bump(s, gate.passed ? "gatePass" : "gateFail");
       });
       return { status: gate.status, failing: gate.failing };
     },

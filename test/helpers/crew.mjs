@@ -38,17 +38,39 @@ export function fakeGit() {
     remote: {},
     calls: [],
     commitFails: null,
+    rebaseConflict: false,
+    // The base-branch commit each branch / commit was built on, for isAncestor.
+    baseOfBranch: {},
+    baseOfSha: {},
     async fetch(b) { g.calls.push(["fetch", b]); },
+    async isAncestor(_ancestor, sha) { return g.baseOfSha[sha] === g.heads.master; },
+    async rebase() {
+      g.calls.push(["rebase"]);
+      if (g.rebaseConflict) return { ok: false, conflict: true, detail: "CONFLICT (content)" };
+      const sha = `r${g.calls.length}`.padEnd(12, "0");
+      g.baseOfSha[sha] = g.heads.master;
+      g.heads[g.branch] = sha;
+      return { ok: true };
+    },
+    async pushRebased(b, expected) {
+      g.calls.push(["pushRebased", b, expected]);
+      if (g.remote[b] !== expected) throw new Error("stale info (lease)");
+      g.remote[b] = g.heads[b];
+    },
     async currentBranch() { return g.branch; },
     async headSha(ref = "HEAD") { return ref === "HEAD" ? g.heads[g.branch] : ref.startsWith("origin/") ? g.heads.master : g.heads[ref]; },
     async branchExists(b) { return g.branches.has(b); },
     async checkoutBranch(b) {
       g.calls.push(["checkout", b]);
-      if (!g.branches.has(b)) { g.branches.add(b); g.heads[b] = g.heads.master; }
+      if (!g.branches.has(b)) { g.branches.add(b); g.heads[b] = g.heads.master; g.baseOfBranch[b] = g.heads.master; }
       g.branch = b;
       return { created: true };
     },
-    async resetHard() { g.calls.push(["reset"]); g.changed = []; },
+    async resetHard(ref = "HEAD") {
+      g.calls.push(["reset", ref]);
+      g.changed = [];
+      if (ref !== "HEAD") g.heads[g.branch] = ref;
+    },
     async changedFiles() { return [...g.changed]; },
     async diffNames() { return g.branch === "master" ? [] : [FILE]; },
     async lastCommitMessage() { return g.messages[g.heads[g.branch]] ?? ""; },
@@ -57,6 +79,7 @@ export function fakeGit() {
       if (g.commitFails) throw new Error(g.commitFails);
       const sha = `c${Object.keys(g.messages).length + 1}`.padEnd(12, "0");
       g.messages[sha] = message;
+      g.baseOfSha[sha] = g.baseOfBranch[g.branch] ?? g.heads.master;
       g.heads[g.branch] = sha;
       g.changed = [];
       return sha;
@@ -81,8 +104,20 @@ export function fakeTirion(git, outcomes) {
   return t;
 }
 
-export function fakeGithub() {
-  const gh = { prs: [], comments: [], readied: [], asserted: 0 };
+export function fakeGithub(git) {
+  const gh = { prs: [], comments: [], readied: [], merged: [], asserted: 0, mergeFails: null };
+  gh.viewPr = async (n) => {
+    const pr = gh.prs.find((p) => p.number === n);
+    return { number: n, state: pr.state, isDraft: pr.isDraft, headRefOid: git?.remote[pr.headRefName] ?? null, mergeable: "MERGEABLE", url: pr.url };
+  };
+  gh.merge = async (n, { headSha }) => {
+    if (gh.mergeFails) throw new Error(gh.mergeFails);
+    const pr = gh.prs.find((p) => p.number === n);
+    if (git && git.remote[pr.headRefName] !== headSha) throw new Error("head moved");
+    pr.state = "MERGED";
+    gh.merged.push(n);
+    if (git) git.heads.master = `m${gh.merged.length}`.padEnd(12, "0");
+  };
   gh.assertTarget = async () => { gh.asserted += 1; return { defaultBranch: "master" }; };
   gh.findPrForBranch = async (branch) => gh.prs.find((p) => p.headRefName === branch) ?? null;
   gh.createDraftPr = async ({ branch }) => {
@@ -109,6 +144,10 @@ export function fakeSonar(issues, gates = [GREEN], { analyzed = true } = {}) {
     return analyzed ? { analyzed: true, analysisDate: "2026-12-19T03:00:00+0000", commitSha: expectedSha, qualityGateStatus: "OK" } : { analyzed: false };
   };
   s.qualityGate = async () => gates[Math.min(s.gateCalls++, gates.length - 1)];
+  s.closed = new Set();
+  s.masterAnalysisDate = "2026-12-20T05:00:00+0000";
+  s.issue = async (key) => ({ key, status: s.closed.has(key) ? "CLOSED" : "OPEN", resolution: s.closed.has(key) ? "FIXED" : undefined });
+  s.branchAnalysis = async () => (s.masterAnalysisDate ? { analysisDate: s.masterAnalysisDate, commitSha: null } : null);
   return s;
 }
 
@@ -166,9 +205,11 @@ export function obedientModel({ classify = (cands) => cands.map((c) => ({ key: c
   });
 }
 
-export function makeCtx({ issues = [sonarIssue("AZ1")], gates, tirionOutcomes = [{ action: "continue" }], model = obedientModel(), now, windowEnd, analyzed, withState = true, root: givenRoot } = {}) {
+export function makeCtx({ issues = [sonarIssue("AZ1")], gates, tirionOutcomes = [{ action: "continue" }], model = obedientModel(), now, windowEnd, analyzed, withState = true, root: givenRoot, autoMergeTiers = [], testsPass = true } = {}) {
   const root = givenRoot ?? mkdtempSync(join(tmpdir(), "nc-crew-"));
-  const clock = now ?? (() => new Date("2026-12-19T02:00:00.000Z"));
+  // A clock that only moves when the crew sleeps, so patrol timers can be tested without waiting.
+  let nowMs = Date.parse("2026-12-19T02:00:00.000Z");
+  const clock = now ?? (() => new Date(nowMs));
   const store = createStateStore({ dir: join(root, "runs", "state"), nightId: "2026-12-19", now: clock });
   const logger = createLogger({ dir: join(root, "runs"), nightId: "2026-12-19", secrets: [], now: clock });
   const git = fakeGit();
@@ -176,6 +217,7 @@ export function makeCtx({ issues = [sonarIssue("AZ1")], gates, tirionOutcomes = 
     config: {
       github: { targetRepo: "lohith047/hackathon-starter", upstreamRepo: "sahat/hackathon-starter", baseBranch: "master" },
       sonar: { projectKey: "lohith047_hackathon-starter" },
+      autoMergeTiers,
     },
     nightId: "2026-12-19",
     store,
@@ -186,9 +228,21 @@ export function makeCtx({ issues = [sonarIssue("AZ1")], gates, tirionOutcomes = 
     paths: { runsDir: join(root, "runs"), stateDir: join(root, "runs", "state"), tasksDir: join(root, "runs", "tasks") },
     currentTaskId: null,
     agentRetry: { maxAttempts: 1 },
-    clients: { git, github: fakeGithub(), sonar: fakeSonar(issues, gates, { analyzed }), tirion: fakeTirion(git, tirionOutcomes) },
+    clients: {
+      git,
+      github: fakeGithub(git),
+      sonar: fakeSonar(issues, gates, { analyzed }),
+      tirion: fakeTirion(git, tirionOutcomes),
+      tests: { runs: 0, pass: testsPass, async run() { this.runs += 1; return { ok: this.pass, code: this.pass ? 0 : 1, tail: "" }; } },
+    },
   };
-  ctx.sleep = async (ms) => { ctx.sleeps.push(ms); };
+  ctx.sleep = async (ms) => {
+    ctx.sleeps.push(ms);
+    nowMs += ms;
+  };
+  ctx.advance = (ms) => {
+    nowMs += ms;
+  };
   const { providers, modelIds } = roleModels(model, usageRecorder(ctx));
   ctx.providers = providers;
   ctx.modelIds = modelIds;

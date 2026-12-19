@@ -76,8 +76,16 @@ export function createGithubClient({ repo, upstream = "sahat/hackathon-starter",
 
   const markReady = (number) => pr("ready", [String(number)]);
   const comment = (number, body) => pr("comment", [String(number), "--body", body]);
-  const merge = (number) => pr("merge", [String(number), "--squash", "--delete-branch"]);
+  // Squash-merges only if the PR head is still the commit that was gated and tested.
+  const merge = (number, { headSha } = {}) => {
+    if (!/^[0-9a-f]{40}$/.test(headSha ?? "")) throw new GithubError("github: merge needs the full head sha that was gated");
+    return pr("merge", [String(number), "--squash", "--delete-branch", "--match-head-commit", headSha]);
+  };
+
+  async function viewPr(number) {
+    return JSON.parse(await pr("view", [String(number), "--json", "number,state,isDraft,headRefOid,mergeable,baseRefName,url"]));
+  }
   const close = (number, body) => pr("close", [String(number), ...(body ? ["--comment", body] : [])]);
 
-  return { repo, assertTarget, findPrForBranch, createDraftPr, listOpenPrs, markReady, comment, merge, close, api };
+  return { repo, assertTarget, findPrForBranch, createDraftPr, listOpenPrs, markReady, comment, merge, viewPr, close, api };
 }

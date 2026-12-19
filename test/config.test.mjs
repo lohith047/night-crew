@@ -47,7 +47,15 @@ test("collects every problem at once", () => {
 test("parseAutoMergeTiers handles empty, none and lists", () => {
   assert.deepEqual(parseAutoMergeTiers(""), ["T1"]);
   assert.deepEqual(parseAutoMergeTiers("none"), []);
-  assert.deepEqual(parseAutoMergeTiers("t1, T2,T1"), ["T1", "T2"]);
+  assert.deepEqual(parseAutoMergeTiers("t1,T1"), ["T1"]);
+  const errors = [];
+  parseAutoMergeTiers("T1,T2,T3", errors);
+  assert.deepEqual(errors, ["AUTO_MERGE_TIERS: T2 can never auto-merge (only T1 or none)", "AUTO_MERGE_TIERS: T3 can never auto-merge (only T1 or none)"]);
+});
+
+test("chaos settings default to off, 45-90 minutes", () => {
+  assert.deepEqual(loadConfig(base, { root }).chaos, { enabled: false, minMinutes: 45, maxMinutes: 90 });
+  assert.throws(() => loadConfig({ ...base, CHAOS: "on", CHAOS_MIN_MINUTES: "20", CHAOS_MAX_MINUTES: "10" }, { root }), /CHAOS_MIN_MINUTES: must not exceed/);
 });
 
 test("isInside", () => {

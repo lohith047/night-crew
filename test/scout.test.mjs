@@ -82,9 +82,18 @@ test("runScout records the baseline, queues tasks via the agent and counts token
 
   // Running it again keeps the baseline and does not re-queue.
   const baselineAt = state.baseline.at;
-  await runScout(ctx, { tiers: ["T1", "T2"] });
+  const calls = ctx.store.load().usage.calls.length;
+  const again = await runScout(ctx, { tiers: ["T1"] });
+  assert.equal(again.newlyQueued, 0);
   assert.equal(ctx.store.load().tasks.length, 1);
   assert.equal(ctx.store.load().baseline.at, baselineAt);
+  assert.equal(ctx.store.load().usage.calls.length, calls, "nothing new to classify: no model call");
+
+  // A later round with T2 enabled queues the already-classified bug without asking the model again.
+  const wider = await runScout(ctx, { tiers: ["T1", "T2"] });
+  assert.equal(wider.newlyQueued, 1);
+  assert.deepEqual(ctx.store.load().tasks.map((t) => t.id), ["AZ1", "BUG"]);
+  assert.equal(ctx.store.load().usage.calls.length, calls);
 });
 
 test("runScout fails loudly when the agent never submits", async () => {

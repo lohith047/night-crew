@@ -25,7 +25,11 @@ export function parseAutoMergeTiers(value, errors = []) {
   if (raw === "") return ["T1"];
   if (raw.toLowerCase() === "none") return [];
   const tiers = raw.split(",").map((t) => t.trim().toUpperCase()).filter(Boolean);
-  for (const t of tiers) if (!VALID_TIERS.has(t)) errors.push(`AUTO_MERGE_TIERS: unknown tier ${t}`);
+  for (const t of tiers) {
+    if (!VALID_TIERS.has(t)) errors.push(`AUTO_MERGE_TIERS: unknown tier ${t}`);
+    // Only maintainability fixes are ever merged unattended; T2/T3 always wait for a human.
+    else if (t !== "T1") errors.push(`AUTO_MERGE_TIERS: ${t} can never auto-merge (only T1 or none)`);
+  }
   return [...new Set(tiers)];
 }
 
@@ -86,7 +90,13 @@ export function loadConfig(env = process.env, { root = process.cwd() } = {}) {
     },
     omega: { provider: get("OMEGA_MODEL_PROVIDER") || "anthropic", model: get("OMEGA_MODEL") || "claude-haiku-5-5" },
     discord: { webhookUrl: get("DISCORD_WEBHOOK_URL") },
+    chaos: {
+      enabled: get("CHAOS").toLowerCase() === "on",
+      minMinutes: positiveInt(get("CHAOS_MIN_MINUTES"), 45, "CHAOS_MIN_MINUTES", errors),
+      maxMinutes: positiveInt(get("CHAOS_MAX_MINUTES"), 90, "CHAOS_MAX_MINUTES", errors),
+    },
   };
+  if (config.chaos.minMinutes > config.chaos.maxMinutes) errors.push("CHAOS_MIN_MINUTES: must not exceed CHAOS_MAX_MINUTES");
   if (errors.length) throw new ConfigError(errors);
   return config;
 }

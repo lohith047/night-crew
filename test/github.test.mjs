@@ -50,7 +50,9 @@ test("every pr command carries --repo <fork>", async () => {
   await gh.createDraftPr({ branch: "night-crew/AZx1", base: "master", title: "t", body: "b" });
   await gh.markReady(57);
   await gh.comment(57, "hello");
-  await gh.merge(57);
+  await gh.merge(57, { headSha: "a".repeat(40) });
+  await gh.viewPr(57).catch(() => {});
+  assert.throws(() => gh.merge(57, { headSha: "short" }), /full head sha/);
   await gh.close(57, "bye");
   await gh.close(58);
   await gh.listOpenPrs();
@@ -60,7 +62,10 @@ test("every pr command carries --repo <fork>", async () => {
     const i = args.indexOf("--repo");
     assert.ok(i > 0 && args[i + 1] === repo, `missing --repo in ${args.join(" ")}`);
   }
-  assert.ok(exec.calls.find((c) => c.args[1] === "merge").args.includes("--squash"));
+  const mergeArgs = exec.calls.find((c) => c.args[1] === "merge").args;
+  assert.ok(mergeArgs.includes("--squash"));
+  assert.equal(mergeArgs[mergeArgs.indexOf("--match-head-commit") + 1], "a".repeat(40));
+  assert.ok(exec.calls.find((c) => c.args[1] === "view").args.includes("number,state,isDraft,headRefOid,mergeable,baseRefName,url"));
 });
 
 test("createDraftPr is safe to repeat: an open PR for the branch is reused", async () => {

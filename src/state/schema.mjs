@@ -18,6 +18,7 @@ export const STEP_NAMES = Object.freeze([
 export const TIERS = Object.freeze(["T1", "T2", "T3"]);
 export const TASK_STATUSES = Object.freeze([
   "queued",
+  "blocked",
   "in_progress",
   "paused",
   "ready",
@@ -26,7 +27,7 @@ export const TASK_STATUSES = Object.freeze([
   "needs_human_review",
   "failed",
 ]);
-export const PHASES = Object.freeze(["scouting", "fixing", "reporting", "done"]);
+export const PHASES = Object.freeze(["scouting", "fixing", "patrolling", "reporting", "done"]);
 export const MAX_ATTEMPTS = 2;
 
 export class StateValidationError extends Error {
@@ -157,6 +158,16 @@ export const TASK_SCHEMA = {
     fix: { type: ["object", "null"] },
     pauseCount: { type: "integer", minimum: 0 },
     commentPosted: { type: "boolean" },
+    tirionRuns: { type: "integer", minimum: 0 },
+    // The commit the fork's tests last passed on (pre-commit hook, or an explicit run after a rebase).
+    testedSha: optStr,
+    // Auto-merge record: { prNumber, mergedAt, headSha }.
+    merge: { type: ["object", "null"] },
+    mergeAttempts: { type: "integer", minimum: 0 },
+    // SonarCloud check after the merge: { status: fixed|still_open, checkedAt, analysisDate }.
+    verify: { type: ["object", "null"] },
+    // Patrol rebase of a stale PR: { stage, fromSha, toBase, newSha, startedAt, pushedAt }.
+    refresh: { type: ["object", "null"] },
     history: { type: "array", items: HISTORY_ENTRY },
     checkpoint: { type: ["object", "null"] },
   },
@@ -220,6 +231,14 @@ export const STATE_SCHEMA = {
       },
     },
     usage: { type: "object", required: ["calls"], properties: { calls: { type: "array", items: USAGE_CALL } } },
+    windowEnd: time,
+    endedAt: time,
+    // Open issues on the base branch when the night ended; same shape as baseline.
+    endCounts: { type: ["object", "null"] },
+    // Counters bumped in the same atomic save as the state change they count.
+    metrics: { type: "object", additionalProperties: { type: "integer", minimum: 0 } },
+    // Patrol timers: { lastScoutAt, lastHeartbeatAt }.
+    patrol: { type: "object" },
   },
 };
 
@@ -240,5 +259,7 @@ export function createNightState({ nightId, startedAt, target }) {
     openPrByFile: {},
     baseline: null,
     usage: { calls: [] },
+    metrics: {},
+    patrol: {},
   };
 }

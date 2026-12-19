@@ -95,6 +95,27 @@ test("a failing hook surfaces as GitError", async () => {
   await assert.rejects(git.commit({ message: "m", files: ["a.js"] }), (err) => err instanceof GitError && /pre-commit failed/.test(err.message));
 });
 
+test("rebase aborts on conflict; isAncestor reads merge-base", async () => {
+  const ok = client();
+  assert.deepEqual(await ok.git.rebase("origin/master"), { ok: true });
+  const bad = client((_c, args) => (gitArgs({ args })[0] === "rebase" && gitArgs({ args })[1] !== "--abort" ? { code: 1, stdout: "CONFLICT (content)" } : {}));
+  const res = await bad.git.rebase("origin/master");
+  assert.equal(res.ok, false);
+  assert.match(res.detail, /CONFLICT/);
+  assert.deepEqual(gitArgs(bad.exec.calls.at(-1)), ["rebase", "--abort"]);
+  assert.equal(await client(() => ({ code: 0 })).git.isAncestor("origin/master", "abc"), true);
+  assert.equal(await client(() => ({ code: 1 })).git.isAncestor("origin/master", "abc"), false);
+});
+
+test("pushRebased leases night-crew branches only; other force pushes stay forbidden", async () => {
+  const { git, exec } = client();
+  await git.pushRebased("night-crew/AZ1", "abcdef1234567");
+  assert.deepEqual(gitArgs(exec.calls[0]), ["push", "--force-with-lease=refs/heads/night-crew/AZ1:abcdef1234567", "origin", "night-crew/AZ1:refs/heads/night-crew/AZ1"]);
+  await assert.rejects(git.pushRebased("master", "abcdef1234567"), /refusing to rewrite master/);
+  await assert.rejects(git.pushRebased("night-crew/AZ1", ""), /expected remote sha/);
+  await assert.rejects(git.commit({ message: "--force", files: ["--force-with-lease=x"] }), /not allowed/);
+});
+
 test("branchExists reports both outcomes", async () => {
   assert.equal(await client(() => ({ code: 0 })).git.branchExists("b"), true);
   assert.equal(await client(() => ({ code: 1 })).git.branchExists("b"), false);

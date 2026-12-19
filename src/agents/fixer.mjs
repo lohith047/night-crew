@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { agent, tool } from "@future-agi/omega-core";
 import { backoffMs } from "../clients/tirion.mjs";
-import { isTerminal } from "../crew/task-handle.mjs";
+import { bump, isTerminal } from "../crew/task-handle.mjs";
 
 export const FIXER_INSTRUCTIONS = [
   "You are Fixer. You fix one SonarQube issue in the target repository.",
@@ -87,9 +87,10 @@ export function createFixerTools(ctx, handle) {
       if (isTerminal(task)) return stop(`task already ${task.status}`);
       // A red gate on attempt 1 is what the Verifier hands back: this call starts attempt 2.
       if (task.attempt === 1 && task.gate?.status === "ERROR" && task.commitSha) {
-        handle.update((t) => {
+        handle.update((t, s) => {
           t.attempt = 2;
           t.fix = null;
+          bump(s, "retries");
         });
         handle.log("fixer", "RETRY", "attempt 2 after a red quality gate");
         task = handle.get();
@@ -162,6 +163,10 @@ export function createFixerTools(ctx, handle) {
       let run;
       let interruptedOnce = false;
       for (;;) {
+        handle.update((t, s) => {
+          t.tirionRuns = (t.tirionRuns ?? 0) + 1;
+          bump(s, "tirionRuns");
+        });
         handle.log("fixer", "TIRION_START", `attempt ${task.attempt}`);
         run = await tirion.run(files);
         handle.log("fixer", "TIRION_DONE", `exit ${run.exitCode} -> ${run.action} (${run.kind})${run.servedModel ? ` model=${run.servedModel}` : ""}`);
@@ -246,7 +251,8 @@ export function createFixerTools(ctx, handle) {
       handle.update((t) => {
         t.fix = { ...t.fix, commitSha: sha };
       });
-      handle.step("fixer", "committed", sha.slice(0, 12), { commitSha: sha });
+      // The commit exists only because the pre-commit hook (which runs npm test) passed on it.
+      handle.step("fixer", "committed", sha.slice(0, 12), { commitSha: sha, testedSha: sha });
       return { commitSha: sha };
     },
   });

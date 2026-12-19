@@ -10,7 +10,8 @@ import { AgentWorkflowRunner, OmegaRuntime, ToolRegistry, agentStep, defineWorkf
 import { createFixerTools, fixerAgent } from "../agents/fixer.mjs";
 import { registerAll } from "../agents/scout.mjs";
 import { createVerifierTools, giveUpWith, verifierAgents } from "../agents/verifier.mjs";
-import { createTaskHandle, isTerminal } from "./task-handle.mjs";
+import { autoMerge } from "./patrol.mjs";
+import { bump, createTaskHandle, isTerminal } from "./task-handle.mjs";
 
 const AGENT_RETRY = { maxAttempts: 3, backoffMs: 20_000, backoffFactor: 2 };
 // An edge condition that never holds: verify_1 reaches fix_2 only through a routed handoff.
@@ -38,7 +39,16 @@ export async function finalizeTask(ctx, handle) {
   }
   const done = handle.get();
   if (done.stepName !== "finished") handle.step("crew", "finished", done.status);
-  return { status: done.status, reason: done.reason ?? null };
+  // A ready T1 task merges straight away when auto-merge allows it; patrol retries it otherwise.
+  if (done.status === "ready" && done.tier === "T1" && ctx.config.autoMergeTiers?.includes("T1")) {
+    try {
+      await autoMerge(ctx, handle);
+    } catch (err) {
+      handle.log("crew", "MERGE_FAILED", String(err.message).slice(0, 300));
+    }
+  }
+  const final = handle.get();
+  return { status: final.status, reason: final.reason ?? null };
 }
 
 export function taskWorkflow(ctx, handle, verifierOptions) {
@@ -110,6 +120,7 @@ export async function runTask(ctx, taskId, { verifierOptions } = {}) {
   let out;
   const saved = task.checkpoint?.checkpoint;
   if (saved && saved.phase !== "finished") {
+    handle.update((_t, s) => bump(s, "taskResumes"));
     handle.log("crew", "RESUMED", `from checkpoint superstep ${saved.superstep}; next: ${saved.nextNodeIds.join(", ") || "(none)"}; completed: ${saved.completedNodeIds.join(", ")}`);
     out = await runner.resume(workflow, { input: saved.state.input }, { checkpoint: saved });
   } else {
