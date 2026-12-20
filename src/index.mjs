@@ -35,7 +35,7 @@ import { createStateStore } from "./state/store.mjs";
 
 export function parseArgs(argv) {
   const [command = "run", ...rest] = argv;
-  const opts = { command, tiers: undefined, limit: Infinity, resume: false, night: undefined, repost: false };
+  const opts = { command, tiers: undefined, limit: Infinity, resume: false, night: undefined, repost: false, freshNarrative: false };
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
     if (command === "trace" && !arg.startsWith("--") && opts.target === undefined) opts.target = arg;
@@ -44,6 +44,7 @@ export function parseArgs(argv) {
     else if (arg === "--resume") opts.resume = true;
     else if (arg === "--night") opts.night = rest[++i];
     else if (arg === "--repost" && command === "report") opts.repost = true;
+    else if (arg === "--fresh-narrative" && command === "report") opts.freshNarrative = true;
     else throw new Error(`unknown argument ${arg}`);
   }
   if (!["run", "status", "supervise", "night", "tick", "report", "trace"].includes(command)) throw new Error(`unknown command ${command}`);
@@ -276,7 +277,7 @@ export async function main(argv, { root = process.cwd(), env = process.env, out 
     const rctx = buildContext({ root, env, nightId, ...(fetch ? { fetch } : {}) });
     attachModels(rctx, provider ?? anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, model: rctx.config.omega.model }));
     await attachMemory(rctx);
-    const res = await generateReport(rctx, { repost: opts.repost });
+    const res = await generateReport(rctx, { repost: opts.repost, freshNarrative: opts.freshNarrative });
     await rctx.flushTrace?.().catch(() => {});
     out(`${res.data.headline}\n${res.files.html}\n${res.files.docsPage}\n${res.url}\ndiscord: ${res.discord.sent ? (opts.repost ? "re-posted" : "posted") : res.discord.reason}`);
     return 0;

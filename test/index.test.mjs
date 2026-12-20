@@ -18,8 +18,9 @@ const env = {
 };
 
 test("parseArgs", () => {
-  assert.deepEqual(parseArgs([]), { command: "run", tiers: undefined, limit: Infinity, resume: false, night: undefined, repost: false });
-  assert.deepEqual(parseArgs(["run", "--tiers", "t1,T2", "--limit", "1"]), { command: "run", tiers: ["T1", "T2"], limit: 1, resume: false, night: undefined, repost: false });
+  assert.deepEqual(parseArgs([]), { command: "run", tiers: undefined, limit: Infinity, resume: false, night: undefined, repost: false, freshNarrative: false });
+  assert.deepEqual(parseArgs(["run", "--tiers", "t1,T2", "--limit", "1"]), { command: "run", tiers: ["T1", "T2"], limit: 1, resume: false, night: undefined, repost: false, freshNarrative: false });
+  assert.equal(parseArgs(["report", "--fresh-narrative"]).freshNarrative, true);
   assert.equal(parseArgs(["report", "--repost"]).repost, true);
   assert.throws(() => parseArgs(["run", "--repost"]), /unknown argument/);
   assert.equal(parseArgs(["night", "--resume"]).resume, true);

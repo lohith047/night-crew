@@ -9,7 +9,13 @@ export const REPORTER_INSTRUCTIONS = [
   "Use only the facts you are given. Never write any number, count, time, percentage or cost, in digits or in words:",
   "the report around your paragraph already has every number. Do not invent events, names or PRs.",
   "If something failed or needs a human, say so honestly. No headings, no lists, no emoji.",
+  "Deliberate chaos tests are planned on purpose and surviving them is a success: never call them crashes, kills or a rough night.",
+  "Write at most three sentences.",
 ].join("\n");
+
+export const MAX_NARRATIVE_SENTENCES = 3;
+// A sentence about crashing or being killed must say it was a chaos test, or it is dropped.
+const CRASH_WORDS = /crash|\bkill(ed|s|ing)?\b/i;
 
 export const FALLBACK_NARRATIVE =
   "Long night, steady hands. Everything I touched is written down below, the wins and the misses, so nothing is hiding. Coffee's on; it's your shift now.";
@@ -20,7 +26,10 @@ const NUMBER_WORDS = /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|e
 export function sanitizeNarrative(text) {
   const flat = String(text ?? "").replace(/\s+/g, " ").trim();
   const sentences = flat.match(/[^.!?]+[.!?]*/g) ?? [];
-  const kept = sentences.map((s) => s.trim()).filter((s) => s && !/\d/.test(s) && !NUMBER_WORDS.test(s));
+  const kept = sentences
+    .map((s) => s.trim())
+    .filter((s) => s && !/\d/.test(s) && !NUMBER_WORDS.test(s) && !(CRASH_WORDS.test(s) && !/chaos/i.test(s)))
+    .slice(0, MAX_NARRATIVE_SENTENCES);
   const out = kept.join(" ").slice(0, 700).trim();
   return out.length >= 20 ? out : FALLBACK_NARRATIVE;
 }
@@ -33,8 +42,10 @@ export function factsInWords(data) {
     `Merged fixes confirmed closed by SonarCloud: ${data.numbers.verifiedFixed === data.numbers.prs.merged && data.numbers.prs.merged > 0 ? "all of them" : some(data.numbers.verifiedFixed, "none yet", "some", "most")}.`,
     `Fixes that failed or stopped for a human: ${some(data.failures.length, "none", "a few", "several")}.`,
     `Issues left waiting for a human decision: ${some(data.needsCount ?? data.needsYou.length, "none", "a few", "plenty")}.`,
-    `Deliberate chaos tests (the worker unplugged on purpose) it came back from: ${some(data.chaosTests ?? 0, "none", "a few", "many")}.`,
-    `Real crashes it recovered from: ${some(data.crashes ?? 0, "none", "a few", "many")}.`,
+    (data.chaosTests ?? 0) > 0
+      ? `Deliberate chaos tests: ${some(data.chaosTests, "none", "a few", "several")}. The supervisor unplugged the worker on purpose, as planned, to prove it resumes; the crew came back every time and redid nothing. That is a success, not a rough patch.`
+      : "Deliberate chaos tests: none tonight.",
+    ...((data.crashes ?? 0) > 0 ? [`Real, unplanned crashes it recovered from: ${some(data.crashes, "none", "a few", "several")}.`] : []),
     `Claude plan usage limits hit: ${data.pauses.length ? "yes, had to wait for a reset" : "no"}.`,
     `Open issues on master went ${data.numbers.endCounts && data.numbers.baseline ? (data.numbers.endCounts.total < data.numbers.baseline.total ? "down" : "nowhere") : "unmeasured"}.`,
   ].join("\n");
