@@ -7,15 +7,18 @@ export function truncateForDiscord(text, limit = DISCORD_LIMIT) {
   return text.slice(0, limit - marker.length) + marker;
 }
 
+// send(text) posts a plain message; send({ embeds }) posts a rich message. @mentions are always off.
 export function createDiscordClient({ webhookUrl, fetch = globalThis.fetch }) {
-  async function send(content) {
+  async function send(message) {
     if (!webhookUrl) return { sent: false, reason: "disabled" };
+    const body = typeof message === "string" ? { content: truncateForDiscord(message) } : { ...message };
+    body.allowed_mentions = { parse: [] };
     let res;
     try {
       res = await fetch(webhookUrl, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ content: truncateForDiscord(content), allowed_mentions: { parse: [] } }),
+        body: JSON.stringify(body),
       });
     } catch (err) {
       return { sent: false, reason: `network error: ${err.name}` };
