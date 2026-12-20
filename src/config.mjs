@@ -33,6 +33,10 @@ export function parseAutoMergeTiers(value, errors = []) {
   return [...new Set(tiers)];
 }
 
+function withTrailingSlash(url) {
+  return url.endsWith("/") ? url : `${url}/`;
+}
+
 function stripTrailingSlashes(url) {
   let end = url.length;
   while (end > 0 && url[end - 1] === "/") end -= 1;
@@ -94,6 +98,8 @@ export function loadConfig(env = process.env, { root = process.cwd() } = {}) {
     },
     omega: { provider: get("OMEGA_MODEL_PROVIDER") || "anthropic", model: get("OMEGA_MODEL") || "claude-haiku-5-5" },
     discord: { webhookUrl: get("DISCORD_WEBHOOK_URL") },
+    // Where docs/ is published (GitHub Pages); the Discord embed links to <base>nights/<night>.html.
+    dashboard: { baseUrl: withTrailingSlash(get("DASHBOARD_BASE_URL") || "https://lohith047.github.io/night-crew/") },
     chaos: {
       enabled: get("CHAOS").toLowerCase() === "on",
       minMinutes: positiveInt(get("CHAOS_MIN_MINUTES"), 45, "CHAOS_MIN_MINUTES", errors),

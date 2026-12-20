@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { functionModel } from "@future-agi/omega-core/testing";
 import { createNightState } from "../src/state/schema.mjs";
-import { attachModels, buildContext, main, parseArgs, runWorker, superviseNight } from "../src/index.mjs";
+import { attachModels, buildContext, main, parseArgs, runWorker, superviseNight, workerEnv } from "../src/index.mjs";
 import { anthropicProvider, roleModels, withUsage } from "../src/omega/models.mjs";
 
 const env = {
@@ -18,8 +18,10 @@ const env = {
 };
 
 test("parseArgs", () => {
-  assert.deepEqual(parseArgs([]), { command: "run", tiers: undefined, limit: Infinity, resume: false, night: undefined });
-  assert.deepEqual(parseArgs(["run", "--tiers", "t1,T2", "--limit", "1"]), { command: "run", tiers: ["T1", "T2"], limit: 1, resume: false, night: undefined });
+  assert.deepEqual(parseArgs([]), { command: "run", tiers: undefined, limit: Infinity, resume: false, night: undefined, repost: false });
+  assert.deepEqual(parseArgs(["run", "--tiers", "t1,T2", "--limit", "1"]), { command: "run", tiers: ["T1", "T2"], limit: 1, resume: false, night: undefined, repost: false });
+  assert.equal(parseArgs(["report", "--repost"]).repost, true);
+  assert.throws(() => parseArgs(["run", "--repost"]), /unknown argument/);
   assert.equal(parseArgs(["night", "--resume"]).resume, true);
   assert.equal(parseArgs(["report", "--night", "2026-12-19"]).night, "2026-12-19");
   assert.throws(() => parseArgs(["report", "--night", "yesterday"]), /YYYY-MM-DD/);
@@ -90,6 +92,41 @@ test("night runs through Omega's durable schedule; tick waits for the window; a 
   const blocked = [];
   assert.equal(await main(["night"], { root, env, out: (l) => blocked.push(l), supervise }), 3);
   assert.match(blocked[0], /already running \(supervisor pid/);
+});
+
+test("a night that crosses midnight keeps one night id, one log and one state file across worker restarts", () => {
+  const root = mkdtempSync(join(tmpdir(), "nc-midnight-"));
+  const at = (d, h, m) => () => new Date(2026, 11, d, h, m);
+  // The supervisor starts at 23:00 on the 19th and hands its night id to every worker it starts.
+  const supervisor = buildContext({ root, env, now: at(19, 23, 0) });
+  assert.equal(supervisor.nightId, "2026-12-19");
+  const handed = workerEnv(supervisor, env);
+  assert.equal(handed.NIGHT_CREW_NIGHT_ID, "2026-12-19");
+  assert.ok(handed.NIGHT_CREW_WINDOW_END);
+
+  // Worker 1, before midnight, dies before it ever saved state; worker 2 starts after midnight.
+  const w1 = buildContext({ root, env: handed, now: at(19, 23, 55) });
+  w1.logger.log({ agent: "crew", event: "WORKER_START", msg: "before midnight" });
+  const w2 = buildContext({ root, env: handed, now: at(20, 0, 5) });
+  assert.equal(w2.nightId, "2026-12-19");
+  w2.store.save(createNightState({ nightId: w2.nightId, startedAt: new Date(2026, 11, 19, 23, 0).toISOString(), target: { repo: "lohith047/hackathon-starter", sonarProject: "p", baseBranch: "master" } }));
+  w2.logger.log({ agent: "crew", event: "RESUMED", msg: "after midnight" });
+
+  // A restart with no handed id after midnight still finds the unfinished night.
+  const w3 = buildContext({ root, env, now: at(20, 1, 0) });
+  assert.equal(w3.nightId, "2026-12-19");
+  // Even after wrap-up (phase reporting), a handed id keeps the same night.
+  w3.store.update((s) => {
+    s.phase = "reporting";
+  });
+  const w4 = buildContext({ root, env: handed, now: at(20, 6, 40) });
+  assert.equal(w4.nightId, "2026-12-19");
+  w4.logger.log({ agent: "crew", event: "NIGHT_END", msg: "after wrap-up" });
+
+  assert.deepEqual(readdirSync(join(root, "runs")).filter((f) => f.endsWith(".log")), ["night-shift-2026-12-19.log"]);
+  assert.deepEqual(readdirSync(join(root, "runs", "state")).filter((f) => f.startsWith("night-")), ["night-2026-12-19.json"]);
+  assert.equal(readFileSync(w4.logger.file, "utf8").trim().split("\n").length, 3);
+  assert.equal(buildContext({ root, env: { ...env, NIGHT_CREW_NIGHT_ID: "not-a-date" }, now: at(20, 7, 0) }).nightId, "2026-12-20", "a malformed id is ignored");
 });
 
 test("run exits 3 with 'already running' while a live worker holds the lock", async () => {

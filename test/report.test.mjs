@@ -4,15 +4,20 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, write
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { functionModel } from "@future-agi/omega-core/testing";
-import { FALLBACK_NARRATIVE, factsInWords, sanitizeNarrative, writeNarrative } from "../src/agents/reporter.mjs";
-import { generateReport, parseLog, renderDiscord, renderHtml, renderMarkdown, reportData } from "../src/crew/report.mjs";
+import { FALLBACK_NARRATIVE, factsInWords, sanitizeNarrative, sanitizePunchline, writeNarrative, writePunchline } from "../src/agents/reporter.mjs";
+import { compareNights, enrichSkipped, generateReport, parseLog, reportData, summaryNumbers } from "../src/crew/report.mjs";
+import { comicScript, renderComic, wrap } from "../src/report/comic.mjs";
+import { renderDashboard, renderIndex } from "../src/report/dashboard.mjs";
+import { COLORS, LIMITS, buildDiscordEmbed, clip, discordPayload, embedColor, embedLength, firstSentence } from "../src/report/embed.mjs";
+import { duration, istTime, money, nightDate, shiftText, slug } from "../src/report/format.mjs";
 import { main, startFreshNight, buildContext } from "../src/index.mjs";
-import { roleModels } from "../src/omega/models.mjs";
-import { makeCtx, queueTask } from "./helpers/crew.mjs";
+import { makeCtx, queueTask, sonarIssue } from "./helpers/crew.mjs";
 
 const T = (h, m) => `2026-12-19T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00.000Z`;
+const LINKS = { runLog: "https://x/log", trace: null, sonarTarget: "https://x/st", sonarCrew: "https://x/sc", repo: "https://x/repo", index: "https://x/" };
 
-// A finished night as saved state plus its log: two merged fixes, one stopped for review, one chaos kill.
+// A finished night as saved state plus its log: two merged fixes, one stopped for review, one ready PR,
+// one deliberate chaos test, one Claude-plan pause and one patrol error.
 function seedNight(ctx) {
   queueTask(ctx, { id: "M1", status: "merged", step: 10, stepName: "finished", pr: { number: 3, url: "https://github.com/lohith047/hackathon-starter/pull/3" }, verify: { status: "fixed" } });
   queueTask(ctx, { id: "M2", status: "merged", step: 10, stepName: "finished", pr: { number: 4 }, verify: { status: "still_open" }, issue: { key: "M2", rule: "Web:S5254", file: "public/a <b>.html", line: 2, message: "x" } });
@@ -22,9 +27,14 @@ function seedNight(ctx) {
     s.baseline = { at: T(2, 0), total: 45, byType: { VULNERABILITY: 29, CODE_SMELL: 10, BUG: 6 }, bySeverity: {} };
     s.endCounts = { at: T(6, 30), total: 38, byType: { VULNERABILITY: 29, CODE_SMELL: 5, BUG: 4 }, bySeverity: {} };
     s.endedAt = T(6, 30);
+    s.windowEnd = T(6, 30);
     s.phase = "reporting";
     s.metrics = { verifiedFixed: 1, verifyFailed: 1, workerResumes: 1, tirionRuns: 4 };
-    s.scout.skipped = [{ issueKey: "S1", reason: "needs_human_review: CI workflow file (.github/**)" }, { issueKey: "S2", reason: "deferred: run limit" }];
+    s.scout.skipped = [
+      { issueKey: "S1", reason: "needs_human_review: CI workflow file (.github/**)" },
+      { issueKey: "S3", reason: "needs_human_review: CI workflow file (.github/**)", rule: "githubactions:S6505", file: ".github/workflows/build.yml", line: 12, message: "Pin this action" },
+      { issueKey: "S2", reason: "deferred: run limit" },
+    ];
     s.claudePauses = [{ kind: "five_hour", at: T(3, 0), resetsAt: T(4, 0), until: T(4, 2), taskId: "H1", deferred: false }];
     s.usage.calls = [{ agent: "fixer", at: T(2, 5), model: "claude-haiku-5-5", inputTokens: 1_000_000, outputTokens: 100_000 }];
   });
@@ -33,143 +43,345 @@ function seedNight(ctx) {
     ctx.logger.file,
     [
       `${T(1, 0)} [crew] event=NIGHT_START msg="before this night"`,
+      `${T(2, 0)} [crew] event=NIGHT_START msg="target=x base=master window_end=2026-12-19T06:30:00.000Z"`,
       `${T(2, 1)} [crew] task=M1 step=1 attempt=1 event=TASK_START msg="T1 rule app.js:42"`,
-      `${T(2, 20)} [crew] task=M1 step=10 attempt=1 event=MERGED msg="PR #3 squash-merged"`,
-      `${T(3, 0)} [fixer] task=H1 event=USAGE_LIMIT msg="Claude plan five_hour limit reached"`,
+      `${T(2, 10)} [crew] event=HEARTBEAT msg="queue=1 open_prs=0"`,
+      `${T(2, 20)} [crew] task=M1 step=10 attempt=1 event=MERGED msg="PR #3 squash-merged into master (gate green, tests passed); app.js unlocked"`,
+      `${T(2, 30)} [crew] task=M1 event=VERIFIED_FIXED msg="verified fixed: M1 is CLOSED on master"`,
+      `${T(3, 0)} [fixer] task=H1 event=USAGE_LIMIT msg="Claude plan five_hour limit reached; resets at 04:00"`,
       `${T(3, 10)} [supervisor] event=CHAOS_KILL msg="killing worker pid 7 and its whole process tree after 300s"`,
       `${T(3, 11)} [crew] event=STALE_LOCK msg="worker pid 7 is gone"`,
-      `${T(3, 11)} [crew] event=RESUMED msg="night 2026-12-19 in phase fixing"`,
+      `${T(3, 11)} [crew] event=RESUMED msg="night 2026-12-19 in phase fixing; window ends 2026-12-19T06:30:00.000Z"`,
+      `${T(3, 20)} [crew] event=HEARTBEAT msg="queue=0 open_prs=2"`,
       `${T(4, 0)} [crew] event=PATROL_ERROR msg="merge X: gh \\"offline\\""`,
+      `${T(4, 2)} [crew] event=USAGE_LIMIT_OVER msg="reset"`,
+      `${T(6, 30)} [crew] event=NIGHT_END msg="open issues 45 -> 38"`,
       "not a log line",
     ].join("\n") + "\n"
   );
 }
+
+const data = (ctx) => reportData(ctx.store.load(), { logText: readFileSync(ctx.logger.file, "utf8"), chaosKills: [{ at: T(3, 10) }] });
+
+test("format helpers show IST and human durations", () => {
+  assert.equal(istTime("2026-12-19T17:30:00.000Z"), "23:00");
+  assert.equal(istTime(null), "–");
+  assert.equal(nightDate("2026-12-19"), "19 Dec 2026");
+  assert.equal(duration(6.5 * 3600_000), "6h 30m");
+  assert.equal(duration(25 * 60_000), "25m");
+  assert.equal(duration(-1), "");
+  assert.equal(shiftText("2026-12-19T17:30:00.000Z", "2026-12-20T00:00:00.000Z"), "23:00 → 05:30 IST, 6h 30m");
+  assert.equal(shiftText("2026-12-19T17:30:00.000Z", null), "23:00 IST → still running");
+  assert.equal(money(0.0404), "$0.04");
+  assert.equal(money(0.004), "$0.0040");
+  const taken = new Set();
+  assert.equal(slug("CI workflow file (.github/**)", taken), "ci-workflow-file-github");
+  assert.equal(slug("CI workflow file (.github/**)", taken), "ci-workflow-file-github-2");
+  assert.equal(slug("***", taken), "group");
+});
 
 test("parseLog reads the documented line format", () => {
   const [e] = parseLog(`${T(2, 1)} [fixer] task=A step=3 attempt=1 event=STEP_DONE msg="fixed: \\"x\\""\nnoise`);
   assert.deepEqual(e, { at: T(2, 1), agent: "fixer", task: "A", event: "STEP_DONE", msg: 'fixed: "x"' });
 });
 
-test("report data comes from state and the log, failures first, honest", () => {
+test("report data: headline, honest failures, grouped needs, 5-minute morning, IST timeline", () => {
   const { ctx } = makeCtx();
   seedNight(ctx);
-  const d = reportData(ctx.store.load(), { logText: readFileSync(ctx.logger.file, "utf8"), chaosKills: [{ at: T(3, 10) }] });
-  assert.equal(d.headline, "45 → 38 issues, 2 merged, 1 crash survived");
+  const d = data(ctx);
+  assert.equal(d.headline, "45 → 38 issues · 2 merged · 1 chaos test survived");
+  assert.equal(d.shift, "07:30 → 12:00 IST, 4h 30m");
   assert.deepEqual(d.fixed.map((f) => [f.id, f.pr, f.verified]), [["M1", 3, "fixed"], ["M2", 4, "still_open"], ["R1", 9, null]]);
-  assert.equal(d.fixed[1].url, "https://github.com/lohith047/hackathon-starter/pull/4");
   const failures = d.failures.map((f) => f.what).join("\n");
   assert.match(failures, /H1/);
   assert.match(failures, /M2 merged but still open on master/);
-  assert.match(failures, /PATROL_ERROR at 04:00/);
-  const needs = d.needsYou.map((x) => `${x.what} | ${x.why}`).join("\n");
-  assert.match(needs, /PR #9 .*T2 fix with a green gate, waiting for review/);
-  assert.match(needs, /S1 \| CI workflow file/);
-  assert.doesNotMatch(needs, /S2/, "run-limit deferrals are not a human's job");
-  assert.deepEqual(d.chaos, [{ killedAt: T(3, 10), killed: "killing worker pid 7 and its whole process tree after 300s", resumedAt: T(3, 11), resumed: "night 2026-12-19 in phase fixing" }]);
-  assert.ok(!d.timeline.some((e) => e.msg === "before this night"), "events outside the shift are left out");
+  assert.match(failures, /PATROL_ERROR at 09:30 IST/);
+  assert.deepEqual(d.needsGroups.map((g) => [g.id, g.items.length]), [["ready-prs", 1], ["stopped-fixes", 1], ["ci-workflow-file-github", 2]]);
+  assert.equal(d.needsCount, 4);
+  const ci = d.needsGroups[2].items;
+  assert.deepEqual(ci[1], { key: "S3", rule: "githubactions:S6505", where: ".github/workflows/build.yml:12", message: "Pin this action", prUrl: null, sonarUrl: "https://sonarcloud.io/project/issues?id=lohith047_hackathon-starter&open=S3" });
+  assert.equal(d.actions.length, 3, "at most three actions");
+  assert.ok(d.actions[0].text.startsWith("Check H1"), "failures come first");
+  assert.equal(d.chaos[0].resumedAt, T(3, 11));
+  const texts = d.timelineItems.map((e) => e.text).join("\n");
+  assert.doesNotMatch(texts, /window ends|window_end/, "no 'window ends' on every row");
+  assert.doesNotMatch(texts, /before this night/, "events outside the shift are left out");
+  assert.match(texts, /Deliberate chaos test: the supervisor pulled the plug on the worker; back at 08:41 IST, 60s later\./);
+  assert.doesNotMatch(texts, /Worker resumed: night/, "the chaos resume is folded into its chaos row");
+  assert.match(texts, /2 heartbeats logged through the night/);
+  assert.match(texts, /Claude plan pause/);
+  assert.match(texts, /Verified fixed by SonarCloud: M1 is CLOSED on master/);
+  assert.equal(d.endedEarly, false);
   assert.equal(d.numbers.tokens.costUsd, 0.15);
 });
 
-test("Markdown, HTML and Discord renderings", () => {
+test("the 5-minute morning: PRs to review, then the biggest decisions; nothing when nothing is waiting", () => {
+  const { ctx } = makeCtx();
+  queueTask(ctx, { id: "R1", status: "ready", tier: "T2", pr: { number: 9 } });
+  ctx.store.update((s) => {
+    s.scout.skipped = [1, 2, 3].map((n) => ({ issueKey: `A${n}`, reason: "needs_human_review: URL validation needs a design decision." })).concat([{ issueKey: "B", reason: "needs_human_review: test code" }]);
+  });
+  const d = reportData(ctx.store.load());
+  assert.deepEqual(d.actions.map((a) => [a.text, a.url]), [
+    ["Review PR #9", "https://github.com/lohith047/hackathon-starter/pull/9"],
+    ["Decide on: URL validation needs a design decision (3)", "#needs-url-validation-needs-a-design-decision"],
+    ["Decide on: Test code (1)", "#needs-test-code"],
+  ]);
+  const empty = reportData(makeCtx().ctx.store.load());
+  assert.deepEqual(empty.actions, []);
+  assert.match(renderDashboard(empty, { narrative: "n", links: LINKS }), /Nothing needs you this morning\./);
+});
+
+test("dashboard: one self-contained page with every section in order", () => {
   const { ctx } = makeCtx();
   seedNight(ctx);
-  const d = reportData(ctx.store.load(), { logText: readFileSync(ctx.logger.file, "utf8"), chaosKills: [{ at: T(3, 10) }] });
-  const md = renderMarkdown(d, "Quiet shift.");
-  assert.match(md, /^# Night Crew morning report — 2026-12-19\n\n## 45 → 38 issues, 2 merged, 1 crash survived/);
-  assert.ok(md.indexOf("## What went wrong") < md.indexOf("## Fixed"), "failures come first");
-  assert.match(md, /\[#3\]\(https:\/\/github.com\/lohith047\/hackathon-starter\/pull\/3\) \| T1 .*\| yes \|/);
-  assert.match(md, /\| 03:10 \| 03:11 \| night 2026-12-19 in phase fixing \|/);
-  assert.match(md, /five_hour limit, resets 2026-12-19T04:00:00.000Z; paused until 04:02 UTC/);
-  assert.match(md, /about \$0\.1500/);
-
-  const html = renderHtml(d, "Quiet <shift>.");
-  assert.match(html, /<meta name="viewport"/);
-  assert.doesNotMatch(html, /<script|<link|src=|@import|url\(/, "self-contained: no external assets");
-  assert.match(html, /Quiet &lt;shift&gt;\./);
-  assert.match(html, /public\/a &lt;b&gt;\.html/, "state text is escaped");
-  assert.match(html, /class="seg" style="width:64\.44%;background:#d9534f"/, "before/after bar is proportional");
-  assert.match(html, /ev-chaos_kill/);
-
-  const discord = renderDiscord(d);
-  assert.ok(discord.length < 2000);
-  assert.match(discord, /^\*\*Night Crew 2026-12-19: 45 → 38 issues, 2 merged, 1 crash survived\*\*/);
-  assert.match(discord, /Needs review: \*\*3\*\*/);
-  assert.equal(discord.split("\n").filter((l) => l.startsWith("•")).length, 5);
+  const d = data(ctx);
+  d.compared = compareNights(summaryNumbers(d), { night: "2026-12-18", after: 40, merged: 5, verifiedFixed: 5, failures: 0, needsYou: 30, crashesSurvived: 1, costUsd: 0.03 });
+  const html = renderDashboard(d, { narrative: "Quiet <shift>.", punchline: "Coffee did the heavy lifting.", links: { ...LINKS, trace: "https://x/trace" } });
+  const order = ["header", "headline", "morning", "numbers", "issues", "wrong", "fixed", "needs", "comic", "timeline", "compared", "footer"];
+  const at = order.map((id) => html.indexOf(`id="${id}"`));
+  assert.ok(at.every((i) => i > 0), `missing a section: ${order.filter((_, k) => at[k] < 0)}`);
+  assert.deepEqual([...at].sort((a, b) => a - b), at, "sections are in the requested order");
+  assert.match(html, /Night Crew · Night of 19 Dec 2026/);
+  assert.match(html, /07:30 → 12:00 IST, 4h 30m/);
+  assert.match(html, /<h1>45 → 38 issues · 2 merged · 1 chaos test survived<\/h1>/);
+  assert.match(html, /Quiet &lt;shift&gt;\./, "model text is escaped");
+  assert.match(html, /public\/a &lt;b&gt;\.html:2/, "state text is escaped");
+  assert.match(html, /<meta name="viewport" content="width=device-width,initial-scale=1">/);
+  assert.match(html, /prefers-color-scheme:dark/);
+  assert.doesNotMatch(html, /<script|<link|src=|@import|url\(/, "self-contained: no scripts, no external assets");
+  assert.match(html, /class="seg" style="width:64\.44%;background:#e63946"/, "before/after bar is proportional");
+  assert.match(html, /Code smells: 10 → 5 <span class="ok">\(-5\)<\/span>/);
+  assert.match(html, /<details id="needs-ci-workflow-file-github"><summary>CI workflow file \(\.github\/\*\*\) <span class="count">\(2\)<\/span><\/summary>/);
+  assert.match(html, /<code>githubactions:S6505<\/code> · <code>\.github\/workflows\/build\.yml:12<\/code> — <a href="https:\/\/sonarcloud\.io\/project\/issues\?id=lohith047_hackathon-starter&amp;open=S3">SonarCloud ↗<\/a>/);
+  assert.match(html, /✓ verified/);
+  assert.match(html, /✗ still open/);
+  assert.match(html, /deliberate chaos tests survived/);
+  assert.doesNotMatch(html.replace(/crashes? recovered|chaos tests (\+|and) crashes/gi, ""), />[^<]*\bcrashes survived/i, "chaos kills are never just 'crashes'");
+  assert.match(html, /Against the night of 18 Dec 2026, from Omega memory\./);
+  assert.match(html, /Log timestamps are UTC; this page shows IST\./);
+  assert.match(html, /href="https:\/\/x\/trace">Omega trace/);
+  assert.match(html, /<meta name="nc-headline" content="45 → 38 issues · 2 merged · 1 chaos test survived">/);
 });
 
-test("an empty night still renders honestly", () => {
+test("dashboard edge cases: an empty night, no trace, no previous night", () => {
   const { ctx } = makeCtx();
   const d = reportData(ctx.store.load());
-  assert.equal(d.headline, "? → ? issues, 0 merged, 0 crashes survived");
-  const md = renderMarkdown(d, FALLBACK_NARRATIVE);
-  for (const s of ["Nothing failed tonight.", "No fixes landed tonight.", "Nothing is waiting for you.", "No chaos kills tonight.", "No Claude plan limits hit.", "not recorded"]) assert.ok(md.includes(s), s);
-  const html = renderHtml(d, FALLBACK_NARRATIVE);
-  assert.match(html, /No fixes landed tonight/);
-  assert.match(html, /not recorded/);
+  assert.equal(d.headline, "? → ? issues · 0 merged");
+  assert.equal(d.endedEarly, true, "no end recorded: the night crashed out");
+  const html = renderDashboard(d, { narrative: FALLBACK_NARRATIVE, links: LINKS });
+  for (const s of ["Nothing failed tonight.", "No fixes landed tonight.", "Nothing is waiting for you.", "not recorded", "Nothing was logged during the shift."]) assert.ok(html.includes(s), s);
+  assert.doesNotMatch(html, /id="compared"/);
+  assert.doesNotMatch(html, /Omega trace/);
+  assert.doesNotMatch(html, /class="punchline"/);
 });
 
-test("the narrative never carries a number from the model", () => {
+test("comic: four panels with the night's numbers in the bubbles", () => {
+  const { ctx } = makeCtx();
+  seedNight(ctx);
+  const d = data(ctx);
+  const s = comicScript(d);
+  assert.equal(s.clockIn, "45 issues on the board. Coffee's hot.");
+  assert.equal(s.work, "Fixed 3: 2 merged, 1 ready. 3 went wrong. Waited out a plan limit.");
+  assert.equal(s.chaos, "Unplugged 1 time. Came back 1 time.");
+  assert.equal(s.handover, "38 left, 4 need you, 3 went wrong. Your shift.");
+  const svg = renderComic(d, { punchline: "Coffee did the heavy lifting." });
+  assert.equal((svg.match(/<svg class="panel"/g) ?? []).length, 4);
+  for (const [i, text] of [[1, s.clockIn], [2, s.work], [3, s.chaos], [4, s.handover]]) {
+    assert.ok(svg.includes(`<title id="comic-p${i}-t">`) && svg.includes(text.replace(/'/g, "&#39;")), `panel ${i} alt text carries ${text}`);
+  }
+  assert.match(svg, /Clock-in at 07:30 IST/);
+  assert.match(svg, /fill="#e63946" stroke="#ffffff"/, "failures put a red badge on Tirion");
+  assert.match(svg, /M1 3 L17 3 L9 15/, "a Claude-plan pause shows the waiting hourglass");
+  assert.match(svg, /<polygon points="150,118/, "chaos shows the lightning bolt");
+  assert.match(svg, /<p class="punchline">“Coffee did the heavy lifting\.”<\/p>/);
+  const fonts = [...svg.matchAll(/font-size="(\d+)"/g)].map((m) => Number(m[1]));
+  assert.ok(Math.min(...fonts) >= 14, "no text below 14 units; panels are ~150px wide on a phone");
+});
+
+test("comic edge cases: nothing merged, ready only, zero chaos, real crashes only", () => {
+  const empty = reportData(makeCtx().ctx.store.load());
+  const s = comicScript(empty);
+  assert.equal(s.work, "Nothing landed tonight.");
+  assert.equal(s.chaos, "Not a single hiccup.");
+  assert.equal(s.clockIn, "? issues on the board. Coffee's hot.");
+  assert.deepEqual(s.variants, { nothingLanded: true, failures: false, paused: false, quiet: true });
+  const svg = renderComic(empty);
+  assert.match(svg, /z z/, "a quiet panel instead of the lightning");
+  assert.doesNotMatch(svg, /<polygon points="150,118/);
+  assert.match(svg, /M15 25 q5 -4 10 0/, "worried faces when nothing landed");
+
+  const ready = makeCtx();
+  queueTask(ready.ctx, { id: "R1", status: "ready", pr: { number: 9 } });
+  assert.equal(comicScript(reportData(ready.ctx.store.load())).work, "Fixed 1. All waiting for your review.");
+
+  const crashed = makeCtx();
+  appendFileSync(crashed.ctx.logger.file, `${T(2, 30)} [supervisor] event=WORKER_EXITED msg="worker pid 8 exited with 1; restarting"\n`);
+  const cd = reportData(crashed.ctx.store.load(), { logText: readFileSync(crashed.ctx.logger.file, "utf8") });
+  assert.equal(comicScript(cd).chaos, "Fell over 1 time. Got back up.");
+  assert.equal(cd.headline, "? → ? issues · 0 merged · 1 crash recovered");
+  assert.deepEqual(wrap("a bb ccc dddd", 6), ["a bb", "ccc", "dddd"]);
+});
+
+test("Discord embed: title, dashboard url, colour, linked morning, inline fields, footer", () => {
+  const { ctx } = makeCtx();
+  seedNight(ctx);
+  const d = data(ctx);
+  const e = buildDiscordEmbed(d, { narrative: "Long night, steady hands. More words here.", pageUrl: "https://lohith047.github.io/night-crew/nights/2026-12-19.html" });
+  assert.equal(e.title, "45 → 38 issues · 2 merged · 1 chaos test survived");
+  assert.equal(e.url, "https://lohith047.github.io/night-crew/nights/2026-12-19.html");
+  assert.equal(e.color, COLORS.amber, "failures make it amber");
+  assert.match(e.description, /^Long night, steady hands\.\n\n\*\*Your 5-minute morning\*\*\n• \[Check H1/);
+  assert.match(e.description, /\(https:\/\/lohith047\.github\.io\/night-crew\/nights\/2026-12-19\.html#wrong\)/, "anchors become absolute links");
+  assert.deepEqual(e.fields.map((f) => [f.name, f.value, f.inline]), [["Issues", "45 → 38", true], ["Merged", "2", true], ["Verified fixed", "1", true], ["Chaos tests survived", "1", true], ["Needs you", "4", true], ["Cost", "$0.15", true]]);
+  assert.equal(e.footer.text, "Night Crew · Omega + Tirion + SonarQube · 07:30 → 12:00 IST, 4h 30m");
+  const note = buildDiscordEmbed(d, { narrative: "x.", pageUrl: "u", footerNote: "(re-post: new format)" });
+  assert.match(note.footer.text, /· \(re-post: new format\)$/);
+  assert.deepEqual(discordPayload(e).allowed_mentions, { parse: [] });
+});
+
+test("Discord embed colours and limits", () => {
+  const base = { failures: [], numbers: { prs: { merged: 2 } }, needsCount: 5, endedEarly: false };
+  assert.equal(embedColor(base), COLORS.green);
+  assert.equal(embedColor({ ...base, numbers: { prs: { merged: 0 } } }), COLORS.amber);
+  assert.equal(embedColor({ ...base, numbers: { prs: { merged: 0 } }, needsCount: 0 }), COLORS.grey);
+  assert.equal(embedColor({ ...base, endedEarly: true }), COLORS.red);
+  assert.equal(clip("abcdef", 4), "abc…");
+  assert.equal(firstSentence("One. Two."), "One.");
+  assert.equal(firstSentence("no stop"), "no stop");
+
+  const { ctx } = makeCtx();
+  seedNight(ctx);
+  const d = data(ctx);
+  d.headline = "H".repeat(400);
+  d.shift = "S".repeat(3000);
+  d.actions = [{ text: "x".repeat(3000), url: "#a" }, { text: "[y]".repeat(1500), url: "https://b" }, { text: "z".repeat(3000), url: null }];
+  const e = buildDiscordEmbed(d, { narrative: "N".repeat(5000), pageUrl: "https://p" });
+  assert.equal(e.title.length, LIMITS.title);
+  assert.ok(e.description.length <= LIMITS.description);
+  assert.ok(e.footer.text.length <= LIMITS.footer);
+  assert.ok(e.fields.every((f) => f.value.length <= LIMITS.fieldValue));
+  assert.ok(embedLength(e) <= LIMITS.total, `total ${embedLength(e)}`);
+});
+
+test("the Discord client posts embeds with mentions off and never leaks the webhook URL", async () => {
+  const { createDiscordClient } = await import("../src/clients/discord.mjs");
+  const bodies = [];
+  const hook = "https://example.invalid/hook/" + "secret";
+  const client = createDiscordClient({ webhookUrl: hook, fetch: async (_u, init) => (bodies.push(JSON.parse(init.body)), { ok: true, status: 204 }) });
+  assert.deepEqual(await client.send({ embeds: [{ title: "t" }] }), { sent: true });
+  assert.deepEqual(bodies[0], { embeds: [{ title: "t" }], allowed_mentions: { parse: [] } });
+  const failing = createDiscordClient({ webhookUrl: hook, fetch: async () => ({ ok: false, status: 400 }) });
+  const res = await failing.send({ embeds: [] });
+  assert.equal(JSON.stringify(res).includes("secret"), false);
+});
+
+test("the narrative and the punchline never carry a number from the model", () => {
   assert.equal(sanitizeNarrative("We merged 7 fixes. The coffee ran out around three. Hand-off is clean, the board is quieter."), "Hand-off is clean, the board is quieter.");
   assert.equal(sanitizeNarrative("42"), FALLBACK_NARRATIVE);
   assert.equal(sanitizeNarrative(null), FALLBACK_NARRATIVE);
+  assert.equal(sanitizePunchline('"Coffee did the heavy lifting."'), "Coffee did the heavy lifting.");
+  assert.equal(sanitizePunchline("Seven fixes, zero drama."), null);
+  assert.equal(sanitizePunchline("3 fixes."), null);
+  assert.equal(sanitizePunchline("Done. Dusted."), null, "one sentence only");
+  assert.equal(sanitizePunchline("x".repeat(80)), null);
+  assert.equal(sanitizePunchline(""), null);
   const { ctx } = makeCtx();
   seedNight(ctx);
-  const facts = factsInWords(reportData(ctx.store.load(), { logText: readFileSync(ctx.logger.file, "utf8"), chaosKills: [{ at: T(3, 10) }] }));
+  const facts = factsInWords(data(ctx));
   assert.doesNotMatch(facts.replace(/^.*?: /gm, ""), /\d/, "the agent is told the night without numbers");
 });
 
-test("writeNarrative runs the Reporter agent (no tools) and records its tokens", async () => {
+test("writeNarrative and writePunchline run the Reporter agent (no tools) and record tokens", async () => {
   const model = functionModel({ id: "m", respond: () => ({ content: "Long night. We got 7 merged. The day shift inherits a tidier repo.", usage: { inputTokens: 40, outputTokens: 12 } }) });
   const { ctx } = makeCtx({ model });
   seedNight(ctx);
-  const text = await writeNarrative(ctx, reportData(ctx.store.load()));
-  assert.equal(text, "Long night. The day shift inherits a tidier repo.");
+  assert.equal(await writeNarrative(ctx, reportData(ctx.store.load())), "Long night. The day shift inherits a tidier repo.");
   assert.ok(model.requests[0].messages[0].content.startsWith("You are Reporter"));
   assert.deepEqual(model.requests[0].tools ?? [], []);
   assert.ok(ctx.store.load().usage.calls.some((c) => c.agent === "reporter" && c.inputTokens === 40));
+  assert.equal(await writePunchline(ctx, reportData(ctx.store.load())), null, "a punchline with a number is dropped");
+  const p = makeCtx({ model: functionModel({ id: "p", respond: () => ({ content: "The robots kept the coffee warm." }) }) });
+  assert.equal(await writePunchline(p.ctx, reportData(p.ctx.store.load())), "The robots kept the coffee warm.");
   const broken = makeCtx({ model: functionModel({ id: "x", respond: () => new Error("down") }) });
   await assert.rejects(writeNarrative(broken.ctx, reportData(broken.ctx.store.load())), /reporter agent/);
 });
 
-test("generateReport writes both files, posts to Discord once and is safe to repeat", async () => {
-  const { ctx } = makeCtx();
+test("generateReport writes the dashboard to runs/reports and docs/, posts once, re-posts once", async () => {
+  const { ctx, root } = makeCtx();
   seedNight(ctx);
+  ctx.config.dashboard = { baseUrl: "https://example.github.io/night-crew" };
   const posts = [];
-  ctx.clients.discord = { send: async (content) => (posts.push(content), { sent: true }) };
+  ctx.clients.discord = { send: async (payload) => (posts.push(payload), { sent: true }) };
   let voiceCalls = 0;
-  const voice = async () => (voiceCalls += 1, "Tired, proud, done.");
-  const first = await generateReport(ctx, { voice });
-  assert.ok(existsSync(first.files.md) && existsSync(first.files.html));
-  assert.match(readFileSync(first.files.md, "utf8"), /> Tired, proud, done\./);
-  assert.equal(first.discord.sent, true);
+  const voice = async () => (voiceCalls += 1, "Tired, proud, done. Your shift.");
+  const punchlineVoice = async () => "Coffee did the heavy lifting.";
+  const first = await generateReport(ctx, { voice, punchlineVoice });
+  assert.ok(existsSync(first.files.html));
+  assert.equal(first.files.docsPage, join(root, "docs", "nights", "2026-12-19.html"));
+  assert.equal(readFileSync(first.files.html, "utf8"), readFileSync(first.files.docsPage, "utf8"));
+  assert.match(readFileSync(first.files.html, "utf8"), /Tired, proud, done\./);
+  assert.equal(first.url, "https://example.github.io/night-crew/nights/2026-12-19.html");
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].embeds[0].url, first.url);
+  assert.deepEqual(posts[0].allowed_mentions, { parse: [] });
+  assert.ok(!existsSync(join(root, "runs", "reports", "morning-2026-12-19.md")), "no Markdown: the dashboard is the report");
   const s = ctx.store.load();
   assert.equal(s.phase, "done");
   assert.ok(s.report.discordPostedAt && s.report.generatedAt);
-  assert.equal(s.report.files.html, "runs/reports/morning-2026-12-19.html");
+  assert.equal(s.report.punchline, "Coffee did the heavy lifting.");
+  assert.deepEqual(s.report.files, { html: "runs/reports/morning-2026-12-19.html", docs: "docs/nights/2026-12-19.html" });
 
-  const again = await generateReport(ctx, { voice });
+  const again = await generateReport(ctx, { voice, punchlineVoice });
   assert.deepEqual([posts.length, voiceCalls, again.discord.reason], [1, 1, "already posted"]);
-  assert.match(readFileSync(ctx.logger.file, "utf8"), /event=REPORT_POSTED[\s\S]*event=REPORT_WRITTEN/);
+
+  const re = await generateReport(ctx, { voice, punchlineVoice, repost: true });
+  assert.equal(re.discord.sent, true);
+  assert.match(posts[1].embeds[0].footer.text, /\(re-post: new format\)$/);
+  assert.equal((await generateReport(ctx, { voice, punchlineVoice, repost: true })).discord.reason, "already re-posted");
+  assert.equal(posts.length, 2);
+  assert.match(readFileSync(ctx.logger.file, "utf8"), /event=REPORT_POSTED[\s\S]*event=REPORT_REPOSTED/);
+
+  // docs/index.html lists every night, newest first.
+  writeFileSync(join(root, "docs", "nights", "2026-12-20.html"), '<meta name="nc-headline" content="9 → 8 issues &amp; more">');
+  await generateReport(ctx, { voice, punchlineVoice });
+  const index = readFileSync(join(root, "docs", "index.html"), "utf8");
+  assert.ok(index.indexOf("Night of 20 Dec 2026") < index.indexOf("Night of 19 Dec 2026"));
+  assert.match(index, /9 → 8 issues &amp; more/);
+  assert.match(index, /href="nights\/2026-12-19\.html"/);
+  assert.match(renderIndex([]), /No nights yet\./);
 });
 
-test("generateReport: a failing voice falls back, a failing post is retried next time", async () => {
-  const { ctx } = makeCtx();
+test("generateReport: failing voices fall back, a failing post is retried next time, old skips are enriched", async () => {
+  const { ctx } = makeCtx({ issues: [sonarIssue("S1", { component: "lohith047_hackathon-starter:.github/workflows/x.yml", line: 3, rule: "githubactions:S7631" })] });
   seedNight(ctx);
   let ok = false;
   ctx.clients.discord = { send: async () => (ok ? { sent: true } : { sent: false, reason: "HTTP 500" }) };
-  const res = await generateReport(ctx, { voice: async () => { throw new Error("haiku down"); } });
+  const res = await generateReport(ctx, { voice: async () => { throw new Error("haiku down"); }, punchlineVoice: async () => { throw new Error("haiku still down"); } });
   assert.equal(res.narrative, FALLBACK_NARRATIVE);
+  assert.equal(res.punchline, null);
   assert.equal(ctx.store.load().report.discordPostedAt, undefined);
+  const s1 = ctx.store.load().scout.skipped.find((s) => s.issueKey === "S1");
+  assert.deepEqual([s1.rule, s1.file, s1.line], ["githubactions:S7631", ".github/workflows/x.yml", 3]);
+  assert.equal(await enrichSkipped(ctx), 0, "enrichment happens once");
   ok = true;
   assert.equal((await generateReport(ctx)).discord.sent, true);
   const log = readFileSync(ctx.logger.file, "utf8");
   assert.match(log, /REPORT_VOICE_FAILED msg="haiku down"/);
+  assert.match(log, /REPORT_PUNCHLINE_FAILED msg="haiku still down"/);
   assert.match(log, /REPORT_POST_FAILED msg="Discord: HTTP 500"/);
-  delete ctx.clients.discord;
+
+  const down = makeCtx();
+  seedNight(down.ctx);
+  down.ctx.clients.sonar.listOpenIssues = async () => {
+    throw new Error("sonar down");
+  };
+  assert.equal(await enrichSkipped(down.ctx), 0);
+  assert.match(readFileSync(down.ctx.logger.file, "utf8"), /REPORT_ENRICH_FAILED msg="sonar down"/);
+
   const none = makeCtx();
-  none.ctx.store.update((s) => { s.report = null; });
   delete none.ctx.clients.discord;
-  assert.equal((await generateReport(none.ctx, { voice: async () => "Fine night." })).discord.reason, "disabled");
+  assert.equal((await generateReport(none.ctx, { voice: async () => "Fine night.", punchlineVoice: async () => null })).discord.reason, "disabled");
   const empty = makeCtx({ withState: false });
   await assert.rejects(generateReport(empty.ctx), /no saved state/);
 });
@@ -184,7 +396,7 @@ const env = {
   DISCORD_WEBHOOK_URL: "https://example.invalid/hook",
 };
 
-test("`report --night` writes the report for that night and posts through the webhook", async () => {
+test("`report --night` writes the dashboard and posts the embed; `--repost` re-posts once", async () => {
   const root = mkdtempSync(join(tmpdir(), "nc-report-cli-"));
   const { ctx } = makeCtx({ root });
   seedNight(ctx);
@@ -193,12 +405,18 @@ test("`report --night` writes the report for that night and posts through the we
   const model = functionModel({ id: "m", respond: () => ({ content: "Handing over a quieter repo." }) });
   const lines = [];
   assert.equal(await main(["report", "--night", "2026-12-19"], { root, env, out: (l) => lines.push(l), provider: model, fetch }), 0);
-  assert.match(lines[0], /45 → 38 issues, 2 merged/);
+  assert.match(lines[0], /45 → 38 issues · 2 merged/);
+  assert.match(lines[0], /https:\/\/lohith047\.github\.io\/night-crew\/nights\/2026-12-19\.html/);
   assert.match(lines[0], /discord: posted/);
+  assert.equal(posted[0].embeds.length, 1);
   assert.deepEqual(posted[0].allowed_mentions, { parse: [] });
-  assert.ok(existsSync(join(root, "runs", "reports", "morning-2026-12-19.html")));
+  assert.ok(existsSync(join(root, "docs", "nights", "2026-12-19.html")));
   await main(["report"], { root, env, out: () => {}, provider: model, fetch });
   assert.equal(posted.length, 1, "posted once per night");
+  const re = [];
+  await main(["report", "--night", "2026-12-19", "--repost"], { root, env: { ...env, DASHBOARD_BASE_URL: "https://pages.example/nc" }, out: (l) => re.push(l), provider: model, fetch });
+  assert.match(re[0], /discord: re-posted/);
+  assert.equal(posted[1].embeds[0].url, "https://pages.example/nc/nights/2026-12-19.html");
   await assert.rejects(main(["report"], { root: mkdtempSync(join(tmpdir(), "nc-report-none-")), env, provider: model }), /no night to report on/);
 });
 
@@ -213,5 +431,4 @@ test("`night` starts fresh: earlier nights are set aside unless a live worker ho
   assert.equal(existsSync(join(root, "runs", "state", "night-2026-12-19.json")), false);
   writeFileSync(ctx.paths.lockFile, JSON.stringify({ pid: process.ppid, startedAt: "2026-12-19T22:00:00.000Z" }));
   assert.throws(() => startFreshNight(ctx), /already running/);
-  assert.ok(roleModels);
 });

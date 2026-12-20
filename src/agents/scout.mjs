@@ -33,12 +33,15 @@ export function rejectReason(issue) {
   return null;
 }
 
+// What the morning report shows for a skipped issue, kept with the skip record.
+export const issueDetails = (issue) => ({ rule: issue.rule ?? null, file: fileOf(issue), line: issue.line ?? null, message: issue.message ?? null });
+
 export function prefilter(issues) {
   const candidates = [];
   const rejected = [];
   for (const issue of issues) {
     const reason = rejectReason(issue);
-    if (reason) rejected.push({ issueKey: issue.key, reason: `needs_human_review: ${reason}` });
+    if (reason) rejected.push({ issueKey: issue.key, reason: `needs_human_review: ${reason}`, ...issueDetails(issue) });
     else candidates.push(issue);
   }
   return { candidates, rejected };
@@ -77,11 +80,11 @@ export function applyClassifications(candidates, classifications, { tiers = ["T1
     const c = byKey.get(issue.key);
     const maxTier = maxTierFor(issue);
     if (!c) {
-      skipped.push({ issueKey: issue.key, reason: "needs_human_review: not classified by Scout" });
+      skipped.push({ issueKey: issue.key, reason: "needs_human_review: not classified by Scout", ...issueDetails(issue) });
     } else if (c.tier === "needs_human_review") {
-      skipped.push({ issueKey: issue.key, reason: `needs_human_review: ${c.reason}` });
+      skipped.push({ issueKey: issue.key, reason: `needs_human_review: ${c.reason}`, ...issueDetails(issue) });
     } else if (!TIER_RANK[c.tier] || TIER_RANK[c.tier] > TIER_RANK[maxTier]) {
-      skipped.push({ issueKey: issue.key, reason: `needs_human_review: Scout tier ${c.tier} exceeds the ${maxTier} ceiling` });
+      skipped.push({ issueKey: issue.key, reason: `needs_human_review: Scout tier ${c.tier} exceeds the ${maxTier} ceiling`, ...issueDetails(issue) });
     } else if (!tiers.includes(c.tier)) {
       skipped.push({ issueKey: issue.key, reason: `deferred: tier ${c.tier} not enabled this run` });
     } else {
@@ -220,7 +223,7 @@ export async function runScout(ctx, { tiers = ["T1", "T2", "T3"], limit = Infini
     const prior = await ctx.memory?.priorFailure(c.key, ctx.nightId);
     if (!prior) continue;
     exclude.add(c.key);
-    rejected.push({ issueKey: c.key, reason: `needs_human_review: failed on ${prior.night}: ${prior.reason ?? prior.status}` });
+    rejected.push({ issueKey: c.key, reason: `needs_human_review: failed on ${prior.night}: ${prior.reason ?? prior.status}`, ...issueDetails(c) });
   }
   if (exclude.size) ctx.logger.log({ agent: "scout", event: "MEMORY_SKIPPED", msg: `${exclude.size} issue(s) failed on an earlier night; marked needs_human_review instead of a blind retry` });
   const candidates = filtered.candidates.filter((c) => !exclude.has(c.key));
@@ -250,7 +253,7 @@ export async function runScout(ctx, { tiers = ["T1", "T2", "T3"], limit = Infini
       ...s.scout,
       fetched: all.length,
       queued: s.tasks.length,
-      skipped: [...rejected, ...skipped, ...missing.map((c) => ({ issueKey: c.key, reason: "needs_human_review: not classified by Scout" }))],
+      skipped: [...rejected, ...skipped, ...missing.map((c) => ({ issueKey: c.key, reason: "needs_human_review: not classified by Scout", ...issueDetails(c) }))],
       lastRunAt: ctx.now().toISOString(),
     };
     if (s.phase === "scouting") s.phase = "fixing";

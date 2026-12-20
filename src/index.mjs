@@ -35,7 +35,7 @@ import { createStateStore } from "./state/store.mjs";
 
 export function parseArgs(argv) {
   const [command = "run", ...rest] = argv;
-  const opts = { command, tiers: undefined, limit: Infinity, resume: false, night: undefined };
+  const opts = { command, tiers: undefined, limit: Infinity, resume: false, night: undefined, repost: false };
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
     if (command === "trace" && !arg.startsWith("--") && opts.target === undefined) opts.target = arg;
@@ -43,6 +43,7 @@ export function parseArgs(argv) {
     else if (arg === "--limit") opts.limit = Number(rest[++i]);
     else if (arg === "--resume") opts.resume = true;
     else if (arg === "--night") opts.night = rest[++i];
+    else if (arg === "--repost" && command === "report") opts.repost = true;
     else throw new Error(`unknown argument ${arg}`);
   }
   if (!["run", "status", "supervise", "night", "tick", "report", "trace"].includes(command)) throw new Error(`unknown command ${command}`);
@@ -56,7 +57,10 @@ export function buildContext({ root, env = process.env, now = () => new Date(), 
   const config = loadConfig(env, { root });
   const runsDir = resolve(root, "runs");
   const stateDir = resolve(runsDir, "state");
-  const nightId = chosenNight ?? pickNightId(stateDir, now(), (id) => createStateStore({ dir: stateDir, nightId: id }).load()).nightId;
+  // One night keeps one id (one state file, one log) across worker restarts, even past midnight: the
+  // supervisor hands its night id to every worker it starts.
+  const handed = /^\d{4}-\d{2}-\d{2}$/.test(env.NIGHT_CREW_NIGHT_ID ?? "") ? env.NIGHT_CREW_NIGHT_ID : null;
+  const nightId = chosenNight ?? handed ?? pickNightId(stateDir, now(), (id) => createStateStore({ dir: stateDir, nightId: id }).load()).nightId;
   const store = createStateStore({ dir: stateDir, nightId, now });
   const logger = createLogger({ dir: runsDir, nightId, secrets: secretsFromEnv(env), now });
   // The supervisor fixes the window once and hands it to every worker it starts.
@@ -82,6 +86,7 @@ export function buildContext({ root, env = process.env, now = () => new Date(), 
       supervisorLockFile: resolve(stateDir, "supervisor.lock"),
       scheduleFile: resolve(stateDir, "schedule.json"),
       memoryFile: resolve(runsDir, "memory", "night-crew-memory.json"),
+      docsDir: resolve(root, "docs"),
       chaosFile,
     },
     trace: tracing.sink,
@@ -184,6 +189,11 @@ export function startFreshNight(ctx) {
   return { today, moved };
 }
 
+// What every worker the supervisor starts inherits: the night's fixed window end and its night id.
+export function workerEnv(ctx, env = process.env) {
+  return { ...env, NIGHT_CREW_WINDOW_END: ctx.windowEnd.toISOString(), NIGHT_CREW_NIGHT_ID: ctx.nightId };
+}
+
 export function superviseNight(ctx, opts, { env = process.env, script = fileURLToPath(import.meta.url), spawnWorker, killTreeImpl = killTree, restartDelayMs } = {}) {
   const { chaos } = ctx.config;
   const workerArgs = [script, "run", ...(opts.tiers ? ["--tiers", opts.tiers.join(",")] : []), ...(opts.limit !== Infinity ? ["--limit", String(opts.limit)] : [])];
@@ -193,7 +203,7 @@ export function superviseNight(ctx, opts, { env = process.env, script = fileURLT
       createWorkerSpawner({
         args: workerArgs,
         cwd: ctx.paths.root,
-        env: { ...env, NIGHT_CREW_WINDOW_END: ctx.windowEnd.toISOString() },
+        env: workerEnv(ctx, env),
         outFile: join(ctx.paths.stateDir, "worker-output.log"),
       }),
     killTree: (pid) => killTreeImpl(pid),
@@ -266,9 +276,9 @@ export async function main(argv, { root = process.cwd(), env = process.env, out 
     const rctx = buildContext({ root, env, nightId, ...(fetch ? { fetch } : {}) });
     attachModels(rctx, provider ?? anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, model: rctx.config.omega.model }));
     await attachMemory(rctx);
-    const res = await generateReport(rctx);
+    const res = await generateReport(rctx, { repost: opts.repost });
     await rctx.flushTrace?.().catch(() => {});
-    out(`${res.data.headline}\n${res.files.md}\n${res.files.html}\ndiscord: ${res.discord.sent ? "posted" : res.discord.reason}`);
+    out(`${res.data.headline}\n${res.files.html}\n${res.files.docsPage}\n${res.url}\ndiscord: ${res.discord.sent ? (opts.repost ? "re-posted" : "posted") : res.discord.reason}`);
     return 0;
   }
   const ctx = buildContext({ root, env });

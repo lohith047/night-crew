@@ -1,14 +1,24 @@
-// The morning report: Markdown, a self-contained HTML page and a short Discord message. Every number
-// comes from saved state or the run log; the Reporter agent only writes the narrative paragraph.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// The morning report, in exactly three pieces: the dashboard page (which is the report, written to
+// runs/reports/ and docs/ for GitHub Pages), a comic strip inside it, and one Discord embed announcing
+// it. Every number comes from saved state or the run log; the Reporter agent only writes words.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FALLBACK_NARRATIVE, writeNarrative } from "../agents/reporter.mjs";
+import { FALLBACK_NARRATIVE, writeNarrative, writePunchline } from "../agents/reporter.mjs";
+import { renderDashboard, renderIndex } from "../report/dashboard.mjs";
+import { buildDiscordEmbed, discordPayload } from "../report/embed.mjs";
+import { istTime, plural, shiftText, slug, withSlash } from "../report/format.mjs";
+import { traceFileFor } from "../omega/tracing.mjs";
 import { syncOutcomes } from "./memory.mjs";
 import { nightNumbers } from "./metrics.mjs";
 
+export const DEFAULT_DASHBOARD_BASE_URL = "https://lohith047.github.io/night-crew/";
+export const CREW_REPO = "lohith047/night-crew";
+export const CREW_SONAR_KEY = "lohith047_night-crew";
+export const REPOST_NOTE = "(re-post: new format)";
+
 const LINE = /^(\S+) \[([\w-]+)\](?: task=(\S+))?(?: step=(\d+))?(?: attempt=(\d+))? event=(\w+)(?: msg="(.*)")?$/;
-const ERROR_EVENTS = new Set(["WORKFLOW_FAILED", "MERGE_FAILED", "PATROL_ERROR", "SCOUT_FAILED", "KILL_INCOMPLETE", "END_COUNTS_FAILED", "GATE_TIMEOUT", "VERIFY_FAILED", "HEARTBEAT_FAILED"]);
-const TIMELINE_EVENTS = new Set(["NIGHT_START", "NIGHT_REOPENED", "TASK_START", "MERGED", "TASK_READY", "TASK_STOPPED", "VERIFIED_FIXED", "CHAOS_KILL", "RESUMED", "USAGE_LIMIT", "USAGE_LIMIT_OVER", "WORKER_EXITED", "NIGHT_END"]);
+const ERROR_EVENTS = new Set(["WORKFLOW_FAILED", "MERGE_FAILED", "PATROL_ERROR", "SCOUT_FAILED", "KILL_INCOMPLETE", "END_COUNTS_FAILED", "GATE_TIMEOUT", "HEARTBEAT_FAILED"]);
+const EARLY_END_MS = 10 * 60_000;
 
 export function parseLog(text) {
   const events = [];
@@ -20,7 +30,94 @@ export function parseLog(text) {
   return events;
 }
 
-const hhmm = (iso) => (iso ? new Date(iso).toISOString().slice(11, 16) : "-");
+// "window ends …" belongs to the header, not to every row.
+const tidy = (msg) => String(msg ?? "").replace(/;?\s*window[ _]?ends?[ =:]?\s*\S+/gi, "").replace(/;?\s*window_end=\S+/gi, "").trim();
+const sonarIssueUrl = (project, key) => `https://sonarcloud.io/project/issues?id=${encodeURIComponent(project)}&open=${encodeURIComponent(key)}`;
+
+function timelineItems(events, chaos) {
+  const items = [];
+  const chaosResumes = new Set(chaos.map((c) => c.resumeIndex).filter((i) => i !== null));
+  let heartbeats = 0;
+  let lastBeat = null;
+  events.forEach((e, i) => {
+    const msg = tidy(e.msg);
+    switch (e.event) {
+      case "NIGHT_START":
+        items.push({ at: e.at, kind: "start", text: "Shift started." });
+        break;
+      case "NIGHT_REOPENED":
+        items.push({ at: e.at, kind: "start", text: "Shift reopened for a later window." });
+        break;
+      case "TASK_START":
+        items.push({ at: e.at, kind: "task", text: `Started ${e.task}: ${msg}` });
+        break;
+      case "MERGED":
+        items.push({ at: e.at, kind: "merge", text: `Merged: ${msg.split(";")[0]}` });
+        break;
+      case "TASK_READY":
+        items.push({ at: e.at, kind: "task", text: `${e.task} ready for review: ${msg.replace(/^ready:\s*/, "")}` });
+        break;
+      case "TASK_STOPPED":
+        items.push({ at: e.at, kind: "crash", text: `${e.task} stopped: ${msg}` });
+        break;
+      case "VERIFIED_FIXED":
+        items.push({ at: e.at, kind: "verify", text: `Verified fixed by SonarCloud: ${msg.replace(/^verified fixed:\s*/, "")}` });
+        break;
+      case "CHAOS_KILL": {
+        const c = chaos.find((x) => x.killedAt === e.at);
+        const back = c?.resumedAt ? `back at ${istTime(c.resumedAt)} IST, ${Math.max(0, Math.round((Date.parse(c.resumedAt) - Date.parse(e.at)) / 1000))}s later` : "no resume logged";
+        items.push({ at: e.at, kind: "chaos", text: `Deliberate chaos test: the supervisor pulled the plug on the worker; ${back}.` });
+        break;
+      }
+      case "RESUMED":
+        if (chaosResumes.has(i)) break;
+        items.push({ at: e.at, kind: "resume", text: e.task ? `${e.task} picked up again: ${msg}` : `Worker resumed: ${msg}` });
+        break;
+      case "USAGE_LIMIT":
+        items.push({ at: e.at, kind: "pause", text: `Claude plan pause: ${msg}` });
+        break;
+      case "USAGE_LIMIT_OVER":
+        items.push({ at: e.at, kind: "pause", text: `Claude plan limit reset; Tirion work resumed.` });
+        break;
+      case "WORKER_EXITED":
+        items.push({ at: e.at, kind: "crash", text: `The worker crashed and was restarted: ${msg}` });
+        break;
+      case "HEARTBEAT":
+        heartbeats += 1;
+        lastBeat = e;
+        break;
+      case "NIGHT_END":
+        items.push({ at: e.at, kind: "end", text: `Shift ended: ${msg}` });
+        break;
+      default:
+        break;
+    }
+  });
+  if (heartbeats && lastBeat) {
+    items.push({ at: lastBeat.at, kind: "info", text: `${plural(heartbeats, "heartbeat")} logged through the night (about every 10 minutes); the last said ${tidy(lastBeat.msg)}.` });
+  }
+  return items.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+function needsGroups(state, { prUrl, where }) {
+  const project = state.target.sonarProject;
+  const taken = new Set();
+  const groups = [];
+  const add = (id, label, items) => items.length && groups.push({ id: slug(id, taken), label, items });
+  const taskItem = (t, message) => ({ key: t.issue.key, rule: t.issue.rule, where: where(t), message, prUrl: prUrl(t), sonarUrl: sonarIssueUrl(project, t.issue.key) });
+  add("ready-prs", "PRs ready for your review", state.tasks.filter((t) => t.status === "ready").map((t) => taskItem(t, `${t.tier} fix, quality gate green`)));
+  add("stopped-fixes", "Fixes that stopped for a human", state.tasks.filter((t) => t.status === "needs_human_review").map((t) => taskItem(t, t.reason ?? "needs a human")));
+  add("deferred", "Deferred to the next night", state.tasks.filter((t) => t.status === "deferred").map((t) => taskItem(t, t.reason ?? "deferred")));
+  const byReason = new Map();
+  for (const s of state.scout?.skipped ?? []) {
+    if (!s.reason.startsWith("needs_human_review")) continue;
+    const reason = s.reason.replace(/^needs_human_review:\s*/, "").replace(/\.\s*$/, "");
+    if (!byReason.has(reason)) byReason.set(reason, []);
+    byReason.get(reason).push({ key: s.issueKey, rule: s.rule ?? null, where: s.file ? `${s.file}${s.line ? `:${s.line}` : ""}` : null, message: s.message ?? null, prUrl: null, sonarUrl: sonarIssueUrl(project, s.issueKey) });
+  }
+  [...byReason.entries()].sort((a, b) => b[1].length - a[1].length).forEach(([reason, items]) => add(reason, reason.charAt(0).toUpperCase() + reason.slice(1), items));
+  return groups;
+}
 
 export function reportData(state, { logText = "", chaosKills = [] } = {}) {
   const numbers = nightNumbers(state, { chaosKills });
@@ -38,31 +135,61 @@ export function reportData(state, { logText = "", chaosKills = [] } = {}) {
   const failures = [
     ...state.tasks.filter((t) => t.status === "failed" || t.status === "needs_human_review").map((t) => ({ what: `${t.id} (${t.issue.rule}, ${where(t)})`, why: t.reason ?? t.status, url: prUrl(t) })),
     ...state.tasks.filter((t) => t.verify?.status === "still_open").map((t) => ({ what: `${t.id} merged but still open on master`, why: "SonarCloud still reports the issue after re-analysis", url: prUrl(t) })),
-    ...events.filter((e) => ERROR_EVENTS.has(e.event) && e.event !== "VERIFY_FAILED").map((e) => ({ what: `${e.event} at ${hhmm(e.at)}${e.task ? ` (${e.task})` : ""}`, why: e.msg, url: null })),
+    ...events.filter((e) => ERROR_EVENTS.has(e.event)).map((e) => ({ what: `${e.event} at ${istTime(e.at)} IST${e.task ? ` (${e.task})` : ""}`, why: tidy(e.msg), url: null })),
   ];
 
-  const needsYou = [
-    ...state.tasks.filter((t) => t.status === "ready").map((t) => ({ what: `PR #${t.pr?.number} ${t.issue.rule} ${where(t)}`, why: `${t.tier} fix with a green gate, waiting for review`, url: prUrl(t) })),
-    ...state.tasks.filter((t) => t.status === "needs_human_review").map((t) => ({ what: `${t.id} ${t.issue.rule} ${where(t)}`, why: t.reason ?? "needs a human", url: prUrl(t) })),
-    ...state.tasks.filter((t) => t.status === "deferred").map((t) => ({ what: `${t.id} ${t.issue.rule} ${where(t)}`, why: `deferred: ${t.reason ?? ""}`, url: null })),
-    ...(state.scout?.skipped ?? []).filter((s) => s.reason.startsWith("needs_human_review")).map((s) => ({ what: s.issueKey, why: s.reason.replace(/^needs_human_review:\s*/, ""), url: null })),
-  ];
+  const groups = needsGroups(state, { prUrl, where });
+  const needsCount = groups.reduce((n, g) => n + g.items.length, 0);
 
   const chaos = events
-    .filter((e) => e.event === "CHAOS_KILL")
-    .map((kill) => {
-      const resumed = events.find((e) => e.event === "RESUMED" && !e.task && Date.parse(e.at) >= Date.parse(kill.at));
-      return { killedAt: kill.at, killed: kill.msg, resumedAt: resumed?.at ?? null, resumed: resumed?.msg ?? null };
+    .map((e, i) => ({ e, i }))
+    .filter(({ e }) => e.event === "CHAOS_KILL")
+    .map(({ e: kill, i: killIndex }) => {
+      const j = events.findIndex((e, k) => k > killIndex && e.event === "RESUMED" && !e.task);
+      const resumed = j === -1 ? null : events[j];
+      return { killedAt: kill.at, killed: kill.msg, resumedAt: resumed?.at ?? null, resumed: resumed ? tidy(resumed.msg) : null, resumeIndex: j === -1 ? null : j };
     });
   const crashes = events.filter((e) => e.event === "WORKER_EXITED").length;
-  const timeline = events.filter((e) => TIMELINE_EVENTS.has(e.event));
+  const chaosTests = Math.max(numbers.chaosKills, chaos.length);
+
+  // Your 5-minute morning: failures first, then PRs to review, then the biggest decisions.
+  const actions = [
+    ...failures.map((f) => ({ text: `Check ${f.what}`, detail: f.why, url: f.url ?? "#wrong" })),
+    ...state.tasks.filter((t) => t.status === "ready").map((t) => ({ text: `Review PR #${t.pr?.number}`, detail: `${t.tier} ${t.issue.rule} in ${where(t)}; gate green`, url: prUrl(t) })),
+    ...groups.filter((g) => !["ready-prs", "stopped-fixes"].includes(g.id)).map((g) => ({ text: `Decide on: ${g.label} (${g.items.length})`, detail: g.items.length === 1 ? "one issue Scout would not fix unattended" : `${g.items.length} issues Scout would not fix unattended`, url: `#needs-${g.id}` })),
+  ].slice(0, 3);
 
   const before = numbers.baseline?.total;
   const after = numbers.endCounts?.total;
-  const survived = numbers.chaosKills + crashes;
-  const headline = `${before ?? "?"} → ${after ?? "?"} issues, ${numbers.prs.merged} merged, ${survived} crash${survived === 1 ? "" : "es"} survived`;
+  const parts = [`${before ?? "?"} → ${after ?? "?"} issues`, `${numbers.prs.merged} merged`];
+  if (chaosTests) parts.push(`${plural(chaosTests, "chaos test")} survived`);
+  if (crashes) parts.push(`${plural(crashes, "crash", "crashes")} recovered`);
+  const endedEarly = !state.endedAt || (state.windowEnd ? Date.parse(state.endedAt) < Date.parse(state.windowEnd) - EARLY_END_MS : false);
 
-  return { nightId: state.nightId, repo, headline, numbers, fixed, failures, needsYou, chaos, crashesSurvived: survived, pauses: state.claudePauses ?? [], timeline, startedAt: state.startedAt, endedAt: state.endedAt ?? null };
+  return {
+    nightId: state.nightId,
+    repo,
+    sonarProject: state.target.sonarProject,
+    headline: parts.join(" · "),
+    numbers,
+    fixed,
+    failures,
+    needsGroups: groups,
+    needsCount,
+    // kept for the comparison with earlier nights (memory stores crashesSurvived)
+    needsYou: groups.flatMap((g) => g.items),
+    chaos,
+    chaosTests,
+    crashes,
+    crashesSurvived: chaosTests + crashes,
+    pauses: state.claudePauses ?? [],
+    actions,
+    timelineItems: timelineItems(events, chaos),
+    startedAt: state.startedAt,
+    endedAt: state.endedAt ?? null,
+    endedEarly,
+    shift: shiftText(state.startedAt, state.endedAt ?? null),
+  };
 }
 
 // The numbers a night leaves in memory for the next night's comparison.
@@ -72,7 +199,7 @@ export function summaryNumbers(d) {
     after: d.numbers.endCounts?.total ?? null,
     merged: d.numbers.prs.merged,
     verifiedFixed: d.numbers.verifiedFixed,
-    needsYou: d.needsYou.length,
+    needsYou: d.needsCount,
     failures: d.failures.length,
     crashesSurvived: d.crashesSurvived,
     costUsd: Number(d.numbers.tokens.costUsd.toFixed(4)),
@@ -85,7 +212,7 @@ const COMPARED = [
   ["verifiedFixed", "Verified fixed"],
   ["failures", "Things that went wrong"],
   ["needsYou", "Waiting for a human"],
-  ["crashesSurvived", "Crashes survived"],
+  ["crashesSurvived", "Chaos tests and crashes survived"],
   ["costUsd", "Haiku cost (USD)"],
 ];
 
@@ -99,134 +226,82 @@ export function compareNights(current, previous) {
   return { previousNight: previous.night, rows };
 }
 
-const signed = (n) => (n > 0 ? `+${n}` : String(n));
-
-const md = (s) => String(s ?? "").replaceAll("|", "\\|").replace(/\r?\n/g, " ");
-const money = (n) => `$${n.toFixed(4)}`;
-
-export function renderMarkdown(d, narrative) {
-  const n = d.numbers;
-  const counts = (c) => (c ? `${c.total} (${Object.entries(c.byType).map(([k, v]) => `${k} ${v}`).join(", ")})` : "not recorded");
-  const out = [`# Night Crew morning report — ${d.nightId}`, "", `## ${d.headline}`, "", `> ${narrative}`, ""];
-  out.push(`Target: \`${d.repo}\` · Shift: ${d.startedAt} → ${d.endedAt ?? "(still running)"}`, "");
-  out.push("## What went wrong", "");
-  if (d.failures.length) {
-    out.push("| What | Why |", "|---|---|", ...d.failures.map((f) => `| ${f.url ? `[${md(f.what)}](${f.url})` : md(f.what)} | ${md(f.why)} |`));
-  } else out.push("Nothing failed tonight.");
-  out.push("", "## Fixed", "");
-  if (d.fixed.length) {
-    out.push("| PR | Tier | Rule | Where | Status | Verified fixed on master |", "|---|---|---|---|---|---|");
-    for (const f of d.fixed) out.push(`| ${f.url ? `[#${f.pr}](${f.url})` : "-"} | ${f.tier} | \`${f.rule}\` | \`${md(f.where)}\` | ${f.status} | ${f.verified === "fixed" ? "yes" : f.verified === "still_open" ? "no, still open" : "not yet"} |`);
-  } else out.push("No fixes landed tonight.");
-  out.push("", `## Needs you (${d.needsYou.length})`, "");
-  if (d.needsYou.length) out.push("| Item | Reason |", "|---|---|", ...d.needsYou.map((x) => `| ${x.url ? `[${md(x.what)}](${x.url})` : md(x.what)} | ${md(x.why)} |`));
-  else out.push("Nothing is waiting for you.");
-  out.push("", "## The numbers", "");
-  out.push(
-    `- Open issues on master: ${counts(n.baseline)} → ${counts(n.endCounts)}`,
-    `- Verified fixed by SonarCloud after merge: ${n.verifiedFixed}` + (n.verifyFailed ? ` (still open: ${n.verifyFailed})` : ""),
-    `- PRs opened ${n.prs.opened}, ready for review ${n.prs.ready}, merged ${n.prs.merged}`,
-    `- Quality gate pass ${n.gate.pass}, fail ${n.gate.fail}; retries ${n.retries}; rebases ${n.rebases}`,
-    `- Tirion runs ${n.tirionRuns}; crashes survived ${d.crashesSurvived} (chaos kills ${n.chaosKills}); resumes: worker ${n.resumes.worker}, task ${n.resumes.task}`,
-    `- Haiku (Omega agents): ${n.tokens.calls} calls, ${n.tokens.input} input + ${n.tokens.output} output tokens, about ${money(n.tokens.costUsd)}`
-  );
-  out.push("", "## Compared with last night", "");
-  if (d.compared?.rows.length) {
-    out.push(`Against ${d.compared.previousNight}:`, "", "| | Tonight | Last night | Change |", "|---|---|---|---|", ...d.compared.rows.map((r) => `| ${r.label} | ${r.tonight} | ${r.lastNight} | ${signed(r.delta)} |`));
-  } else out.push("First night on record; nothing to compare with yet.");
-  out.push("", "## Chaos and resumes", "");
-  if (d.chaos.length) out.push("| Killed (UTC) | Resumed (UTC) | Resume |", "|---|---|---|", ...d.chaos.map((c) => `| ${hhmm(c.killedAt)} | ${hhmm(c.resumedAt)} | ${md(c.resumed ?? "no resume logged")} |`));
-  else out.push("No chaos kills tonight.");
-  out.push("", "## Claude plan pauses", "");
-  if (d.pauses.length) out.push(...d.pauses.map((p) => `- ${hhmm(p.at)} UTC: ${p.kind} limit, resets ${p.resetsAt}; ${p.deferred ? "after the window, remaining tasks deferred" : `paused until ${hhmm(p.until)} UTC`}`));
-  else out.push("No Claude plan limits hit.");
-  out.push("", "## Timeline (UTC)", "", ...d.timeline.map((e) => `- ${hhmm(e.at)} \`${e.event}\`${e.task ? ` ${e.task}` : ""} — ${md(e.msg)}`), "");
-  return out.join("\n");
+export function dashboardUrls(ctx, nightId) {
+  const base = withSlash(ctx.config?.dashboard?.baseUrl ?? DEFAULT_DASHBOARD_BASE_URL);
+  return { base, page: `${base}nights/${nightId}.html`, index: base };
 }
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const link = (text, url) => (url ? `<a href="${esc(url)}">${esc(text)}</a>` : esc(text));
-const TYPE_COLORS = { VULNERABILITY: "#d9534f", BUG: "#f0ad4e", CODE_SMELL: "#5bc0de" };
-
-function bar(label, counts, max) {
-  if (!counts) return `<div class="bar-row"><span class="bar-label">${esc(label)}</span><span class="muted">not recorded</span></div>`;
-  const segs = Object.entries(counts.byType)
-    .map(([type, v]) => `<span class="seg" style="width:${((v / max) * 100).toFixed(2)}%;background:${TYPE_COLORS[type] ?? "#999"}" title="${esc(type)} ${v}"></span>`)
-    .join("");
-  return `<div class="bar-row"><span class="bar-label">${esc(label)} <b>${counts.total}</b></span><div class="bar">${segs}</div></div>`;
+export function reportLinks(ctx, d) {
+  const crew = `https://github.com/${CREW_REPO}`;
+  const traceFile = ctx.traceFile ?? traceFileFor(ctx.paths.runsDir, d.nightId);
+  return {
+    runLog: `${crew}/blob/main/runs/night-shift-${d.nightId}.log`,
+    trace: existsSync(traceFile) ? `${crew}/blob/main/runs/traces/${d.nightId}.jsonl` : null,
+    sonarTarget: `https://sonarcloud.io/project/overview?id=${encodeURIComponent(d.sonarProject)}`,
+    sonarCrew: `https://sonarcloud.io/project/overview?id=${CREW_SONAR_KEY}`,
+    repo: crew,
+    index: dashboardUrls(ctx, d.nightId).index,
+  };
 }
 
-export function renderHtml(d, narrative) {
-  const n = d.numbers;
-  const max = Math.max(n.baseline?.total ?? 0, n.endCounts?.total ?? 0, 1);
-  const stat = (value, label) => `<div class="stat"><div class="num">${esc(value)}</div><div class="lbl">${esc(label)}</div></div>`;
-  const types = [...new Set([...Object.keys(n.baseline?.byType ?? {}), ...Object.keys(n.endCounts?.byType ?? {})])];
-  const legend = types.map((t) => `<span><i style="background:${TYPE_COLORS[t] ?? "#999"}"></i>${esc(t)} ${n.baseline?.byType?.[t] ?? 0} → ${n.endCounts?.byType?.[t] ?? 0}</span>`).join("");
-  const list = (items, empty) => (items.length ? `<ul>${items.map((x) => `<li>${link(x.what, x.url)}<div class="muted">${esc(x.why)}</div></li>`).join("")}</ul>` : `<p class="muted">${esc(empty)}</p>`);
-  const fixedRows = d.fixed
-    .map((f) => `<tr><td>${link(f.pr ? `#${f.pr}` : "-", f.url)}</td><td>${esc(f.tier)}</td><td><code>${esc(f.rule)}</code><div class="muted">${esc(f.where)}</div></td><td>${f.verified === "fixed" ? "✔ verified" : f.verified === "still_open" ? "✖ still open" : esc(f.status)}</td></tr>`)
-    .join("");
-  const timeline = d.timeline.map((e) => `<li class="ev ev-${esc(e.event.toLowerCase())}"><time>${hhmm(e.at)}</time><b>${esc(e.event)}</b> ${e.task ? `<code>${esc(e.task)}</code> ` : ""}<span>${esc(e.msg)}</span></li>`).join("");
-  const chaos = d.chaos.map((c) => `<li><time>${hhmm(c.killedAt)}</time> killed → <time>${hhmm(c.resumedAt)}</time> resumed<div class="muted">${esc(c.resumed ?? "no resume logged")}</div></li>`).join("");
-  const pauses = d.pauses.map((p) => `<li><time>${hhmm(p.at)}</time> ${esc(p.kind)} limit, resets ${esc(p.resetsAt)}${p.deferred ? " (after the window: deferred)" : ""}</li>`).join("");
-  const needsLimit = 12;
-  const needsShown = d.needsYou.slice(0, needsLimit);
-  const needsMore = d.needsYou.slice(needsLimit);
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Night Crew — ${esc(d.nightId)}</title>
-<style>
-:root{color-scheme:light dark;--fg:#1d2330;--bg:#f6f7fb;--card:#fff;--muted:#6b7280;--line:#e5e7eb;--accent:#4f46e5}
-@media (prefers-color-scheme:dark){:root{--fg:#e5e7eb;--bg:#0f1220;--card:#181c2e;--muted:#9ca3af;--line:#2a2f45;--accent:#818cf8}}
-*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
-main{max-width:760px;margin:0 auto;padding:16px}h1{font-size:1rem;color:var(--muted);margin:8px 0 0;font-weight:600}
-h2{font-size:1.1rem;margin:0 0 10px}.headline{font-size:1.6rem;line-height:1.25;margin:4px 0 12px;font-weight:700}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
-.voice{font-style:italic;border-left:4px solid var(--accent)}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}.num{font-size:1.8rem;font-weight:800}.lbl{color:var(--muted);font-size:.85rem}
-.bar-row{margin:8px 0}.bar-label{display:block;font-size:.9rem}.bar{display:flex;height:18px;border-radius:9px;overflow:hidden;background:var(--line)}.seg{display:block;height:100%}
-.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.85rem;color:var(--muted)}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
-table{width:100%;border-collapse:collapse;font-size:.92rem}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
-ul{padding-left:18px;margin:0}li{margin:6px 0}.muted{color:var(--muted);font-size:.88rem}code{font-size:.85em;word-break:break-all}
-.timeline{list-style:none;padding:0;border-left:2px solid var(--line)}.ev{padding-left:12px;position:relative}.ev:before{content:"";position:absolute;left:-6px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--muted)}
-.ev-merged:before,.ev-verified_fixed:before{background:#22c55e}.ev-chaos_kill:before{background:#ef4444}.ev-resumed:before{background:var(--accent)}.ev-usage_limit:before{background:#f59e0b}
-time{font-variant-numeric:tabular-nums;color:var(--muted);margin-right:6px}a{color:var(--accent)}.bad{border-color:#ef4444}
-</style></head><body><main>
-<h1>Night Crew · ${esc(d.nightId)} · ${esc(d.repo)}</h1>
-<div class="headline">${esc(d.headline)}</div>
-<div class="card voice">${esc(narrative)}</div>
-<div class="stats">${stat(`${n.baseline?.total ?? "?"}→${n.endCounts?.total ?? "?"}`, "open issues")}${stat(n.prs.merged, "merged")}${stat(n.verifiedFixed, "verified fixed")}${stat(d.crashesSurvived, "crashes survived")}${stat(d.needsYou.length, "need you")}${stat(money(n.tokens.costUsd), "Haiku cost")}</div>
-<div class="card ${d.failures.length ? "bad" : ""}"><h2>What went wrong (${d.failures.length})</h2>${list(d.failures, "Nothing failed tonight.")}</div>
-<div class="card"><h2>Open issues on master</h2>${bar("Before", n.baseline, max)}${bar("After", n.endCounts, max)}<div class="legend">${legend}</div></div>
-<div class="card"><h2>Fixed (${d.fixed.length})</h2>${d.fixed.length ? `<table><tr><th>PR</th><th>Tier</th><th>Rule</th><th>Status</th></tr>${fixedRows}</table>` : '<p class="muted">No fixes landed tonight.</p>'}</div>
-<div class="card"><h2>Needs you (${d.needsYou.length})</h2>${list(needsShown, "Nothing is waiting for you.")}${needsMore.length ? `<details><summary>${needsMore.length} more</summary>${list(needsMore, "")}</details>` : ""}</div>
-<div class="card"><h2>Compared with last night</h2>${d.compared?.rows.length ? `<p class="muted">Against ${esc(d.compared.previousNight)}</p><table><tr><th></th><th>Tonight</th><th>Last night</th><th>Change</th></tr>${d.compared.rows.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.tonight)}</td><td>${esc(r.lastNight)}</td><td>${esc(signed(r.delta))}</td></tr>`).join("")}</table>` : '<p class="muted">First night on record; nothing to compare with yet.</p>'}</div>
-<div class="card"><h2>Chaos and resumes</h2>${chaos ? `<ul>${chaos}</ul>` : '<p class="muted">No chaos kills tonight.</p>'}<h2 style="margin-top:14px">Claude plan pauses</h2>${pauses ? `<ul>${pauses}</ul>` : '<p class="muted">No Claude plan limits hit.</p>'}</div>
-<div class="card"><h2>The night (UTC)</h2><ul class="timeline">${timeline}</ul></div>
-<p class="muted">Shift ${esc(d.startedAt)} → ${esc(d.endedAt ?? "running")} · PRs opened ${n.prs.opened}, ready ${n.prs.ready}, merged ${n.prs.merged} · gate pass ${n.gate.pass} / fail ${n.gate.fail} · retries ${n.retries} · Tirion runs ${n.tirionRuns} · Haiku ${n.tokens.calls} calls, ${n.tokens.input} in / ${n.tokens.output} out tokens. Numbers come from Night Crew's saved state, never from a model.</p>
-</main></body></html>
-`;
+// Older nights recorded skipped issues by key only: fill in rule, file, line and message from SonarCloud
+// once, and keep them in state.
+export async function enrichSkipped(ctx) {
+  const state = ctx.store.load();
+  const bare = (state.scout?.skipped ?? []).filter((s) => s.reason.startsWith("needs_human_review") && !s.rule);
+  if (!bare.length || !ctx.clients?.sonar) return 0;
+  const found = new Map();
+  try {
+    for (const i of await ctx.clients.sonar.listOpenIssues()) found.set(i.key, i);
+    for (const s of bare) {
+      if (!found.has(s.issueKey) && ctx.clients.sonar.issue) {
+        const i = await ctx.clients.sonar.issue(s.issueKey);
+        if (i) found.set(i.key, i);
+      }
+    }
+  } catch (err) {
+    ctx.logger.log({ agent: "reporter", event: "REPORT_ENRICH_FAILED", msg: String(err.message).slice(0, 200) });
+    return 0;
+  }
+  let n = 0;
+  ctx.store.update((s) => {
+    for (const item of s.scout.skipped) {
+      const i = found.get(item.issueKey);
+      if (!i?.rule || item.rule) continue;
+      const colon = (i.component ?? "").indexOf(":");
+      Object.assign(item, { rule: i.rule, file: colon === -1 ? null : i.component.slice(colon + 1), line: i.line ?? null, message: i.message ?? null });
+      n += 1;
+    }
+  });
+  return n;
 }
 
-export function renderDiscord(d) {
-  const n = d.numbers;
-  const bullets = [
-    `• ${n.prs.merged} merged, ${n.verifiedFixed} verified fixed by SonarCloud`,
-    `• ${d.failures.length ? `${d.failures.length} thing(s) went wrong — see the report` : "nothing failed"}`,
-    `• ${d.crashesSurvived} crash(es) survived, ${n.resumes.worker} clean resume(s)`,
-    ...(d.pauses.length ? [`• ${d.pauses.length} Claude plan pause(s)`] : []),
-    `• Haiku cost ≈ ${money(n.tokens.costUsd)}`,
-  ];
-  return [`**Night Crew ${d.nightId}: ${d.headline}**`, ...bullets, `Needs review: **${d.needsYou.length}** · report: runs/reports/morning-${d.nightId}.html`].join("\n");
+function writeDocs(docsDir, nightId, html) {
+  mkdirSync(join(docsDir, "nights"), { recursive: true });
+  const page = join(docsDir, "nights", `${nightId}.html`);
+  writeFileSync(page, html);
+  const nights = readdirSync(join(docsDir, "nights"))
+    .filter((f) => /^\d{4}-\d{2}-\d{2}\.html$/.test(f))
+    .map((f) => {
+      const text = readFileSync(join(docsDir, "nights", f), "utf8");
+      const headline = /<meta name="nc-headline" content="([^"]*)">/.exec(text)?.[1] ?? "";
+      const decoded = headline.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+      return { nightId: f.slice(0, 10), headline: decoded, href: `nights/${f}` };
+    });
+  const index = join(docsDir, "index.html");
+  writeFileSync(index, renderIndex(nights));
+  return { page, index };
 }
 
-// Writes the report files and posts to Discord once per night. Safe to repeat: the narrative is kept in
-// state (one model call per night) and the Discord post is recorded.
-export async function generateReport(ctx, { voice = writeNarrative } = {}) {
+// Writes the dashboard and posts the Discord embed once per night. Safe to repeat: the narrative and
+// punchline are kept in state (model calls happen once per night) and every post is recorded.
+// `repost: true` posts one extra embed marked "(re-post: new format)", once per night.
+export async function generateReport(ctx, { voice = writeNarrative, punchlineVoice = writePunchline, repost = false } = {}) {
   const log = (event, msg) => ctx.logger.log({ agent: "reporter", event, msg });
   if (!ctx.store.load()) throw new Error(`no saved state for night ${ctx.nightId}`);
   // The report is the end of the night: anything memory has not recorded yet is recorded now.
   await syncOutcomes(ctx);
+  await enrichSkipped(ctx);
   const state = ctx.store.load();
   const logText = existsSync(ctx.logger.file) ? readFileSync(ctx.logger.file, "utf8") : "";
   const data = reportData(state, { logText, chaosKills: ctx.chaosKills?.() ?? [] });
@@ -245,27 +320,61 @@ export async function generateReport(ctx, { voice = writeNarrative } = {}) {
       s.report = { ...s.report, narrative };
     });
   }
+  let punchline = state.report?.punchline;
+  if (punchline === undefined) {
+    try {
+      punchline = (await punchlineVoice(ctx, data)) ?? "";
+    } catch (err) {
+      log("REPORT_PUNCHLINE_FAILED", String(err.message).slice(0, 200));
+      punchline = "";
+    }
+    ctx.store.update((s) => {
+      s.report = { ...s.report, punchline };
+    });
+  }
 
+  const urls = dashboardUrls(ctx, state.nightId);
+  const html = renderDashboard(data, { narrative, punchline: punchline || null, links: reportLinks(ctx, data) });
   const dir = join(ctx.paths.runsDir, "reports");
   mkdirSync(dir, { recursive: true });
-  const files = { md: join(dir, `morning-${state.nightId}.md`), html: join(dir, `morning-${state.nightId}.html`) };
-  writeFileSync(files.md, renderMarkdown(data, narrative));
-  writeFileSync(files.html, renderHtml(data, narrative));
+  const files = { html: join(dir, `morning-${state.nightId}.html`) };
+  writeFileSync(files.html, html);
+  const docs = writeDocs(ctx.paths.docsDir ?? join(ctx.paths.runsDir, "..", "docs"), state.nightId, html);
+  files.docsPage = docs.page;
+  files.docsIndex = docs.index;
 
-  let discord = { sent: false, reason: "already posted" };
-  if (!ctx.store.load().report?.discordPostedAt) {
-    discord = ctx.clients.discord ? await ctx.clients.discord.send(renderDiscord(data)) : { sent: false, reason: "disabled" };
+  const post = async (footerNote) => {
+    if (!ctx.clients.discord) return { sent: false, reason: "disabled" };
+    return ctx.clients.discord.send(discordPayload(buildDiscordEmbed(data, { narrative, pageUrl: urls.page, footerNote })));
+  };
+  let discord;
+  const current = ctx.store.load().report ?? {};
+  if (repost) {
+    if (current.repostedAt) discord = { sent: false, reason: "already re-posted" };
+    else {
+      discord = await post(REPOST_NOTE);
+      if (discord.sent) {
+        ctx.store.update((s) => {
+          s.report = { ...s.report, repostedAt: ctx.now().toISOString() };
+        });
+        log("REPORT_REPOSTED", "dashboard announcement re-posted to Discord in the new format");
+      }
+    }
+  } else if (current.discordPostedAt) {
+    discord = { sent: false, reason: "already posted" };
+  } else {
+    discord = await post();
     if (discord.sent) {
       ctx.store.update((s) => {
         s.report = { ...s.report, discordPostedAt: ctx.now().toISOString() };
       });
-      log("REPORT_POSTED", "morning report posted to Discord");
-    } else if (discord.reason !== "disabled") {
-      log("REPORT_POST_FAILED", `Discord: ${discord.reason}`);
+      log("REPORT_POSTED", "dashboard announcement posted to Discord");
     }
   }
+  if (!discord.sent && !["disabled", "already posted", "already re-posted"].includes(discord.reason)) log("REPORT_POST_FAILED", `Discord: ${discord.reason}`);
+
   ctx.store.update((s) => {
-    s.report = { ...s.report, generatedAt: ctx.now().toISOString(), files: { md: `runs/reports/morning-${state.nightId}.md`, html: `runs/reports/morning-${state.nightId}.html` } };
+    s.report = { ...s.report, generatedAt: ctx.now().toISOString(), files: { html: `runs/reports/morning-${state.nightId}.html`, docs: `docs/nights/${state.nightId}.html` }, url: urls.page };
     if (s.phase === "reporting") s.phase = "done";
   });
   // A finished night leaves its numbers in memory for tomorrow's comparison (once per night).
@@ -276,6 +385,6 @@ export async function generateReport(ctx, { voice = writeNarrative } = {}) {
       log("MEMORY_WRITE_FAILED", String(err.message).slice(0, 200));
     }
   }
-  log("REPORT_WRITTEN", `${data.headline}; runs/reports/morning-${state.nightId}.md and .html`);
-  return { data, narrative, files, discord };
+  log("REPORT_WRITTEN", `${data.headline}; ${urls.page}`);
+  return { data, narrative, punchline: punchline || null, files, discord, url: urls.page };
 }
