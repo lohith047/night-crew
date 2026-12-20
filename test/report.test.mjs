@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { functionModel } from "@future-agi/omega-core/testing";
 import { FALLBACK_NARRATIVE, factsInWords, sanitizeNarrative, sanitizePunchline, writeNarrative, writePunchline } from "../src/agents/reporter.mjs";
-import { compareNights, enrichSkipped, generateReport, parseLog, reportData, summaryNumbers } from "../src/crew/report.mjs";
+import { compareNights, enrichSkipped, generateReport, heartbeatText, nightEndText, parseLog, reportData, resumeText, summaryNumbers, tidy } from "../src/crew/report.mjs";
 import { BUBBLE_TEXT_WIDTH, MAX_BUBBLE_LINES, comicScript, renderComic, textWidth, wrap } from "../src/report/comic.mjs";
-import { issueLabel, ruleShort, topicOf } from "../src/report/rules.mjs";
+import { isTestPath, issueLabel, ruleShort, topicOf } from "../src/report/rules.mjs";
 import { renderDashboard, renderIndex } from "../src/report/dashboard.mjs";
 import { COLORS, LIMITS, buildDiscordEmbed, clip, discordPayload, embedColor, embedLength, firstSentence } from "../src/report/embed.mjs";
 import { duration, istTime, money, nightDate, shiftText, slug } from "../src/report/format.mjs";
@@ -406,6 +406,60 @@ test("generateReport: failing voices fall back, a failing post is retried next t
   await assert.rejects(generateReport(empty.ctx), /no saved state/);
 });
 
+test("isTestPath: explicit groups match test directories and test file names only", () => {
+  for (const f of ["test/a.js", "src/tests/b.mjs", "x/__tests__/c.ts", "e2e-nokey/d.js", "a/fixtures/e.json", "src/a.spec.js", "src/b.test.mjs", "c.e2e.tsx", "TEST/X.JS"]) assert.equal(isTestPath(f), true, f);
+  for (const f of ["src/testing.js", "contest/a.js", "latest.js", "src/spec.js", "a.test.json", "src/test.js", "tests.js", "fixtures.js"]) assert.equal(isTestPath(f), false, f);
+});
+
+test("tidy and slug run in linear time on long adversarial input", () => {
+  assert.equal(tidy("night x in phase fixing; window ends 2026-12-19T06:30:00.000Z"), "night x in phase fixing");
+  assert.equal(tidy("target=a base=master window_end=2026-12-19T06:30:00.000Z"), "target=a base=master");
+  assert.equal(tidy("merge X ; ok"), "merge X; ok");
+  assert.equal(tidy(null), "");
+  assert.equal(slug("--a--b--"), "a-b");
+  const t0 = Date.now();
+  tidy(`${";".repeat(50_000)}${" ".repeat(50_000)}window${" ".repeat(50_000)}x`);
+  tidy("window ".repeat(30_000));
+  const long = slug(`${"-".repeat(100_000)}a`);
+  slug("!".repeat(200_000));
+  assert.ok(Date.now() - t0 < 1000, `took ${Date.now() - t0}ms`);
+  assert.equal(long, "a");
+});
+
+test("report text is plain English: no superstep, fix_1, phase or key=value internals", () => {
+  assert.equal(resumeText("from checkpoint superstep 0; next: fix_1; completed: in", "app.js:42 · parseInt → Number.parseInt", { afterChaos: true }), "Resumed app.js:42 · parseInt → Number.parseInt from its checkpoint after the chaos test; finished steps were not redone.");
+  assert.equal(resumeText("night 2026-12-19 in phase patrolling", null), "Worker restarted and went back to patrolling where it left off.");
+  assert.match(resumeText("interrupted Tirion run: reset --hard + clean -fd", "a"), /half-finished Tirion run was reset/);
+  assert.match(resumeText("commit already made before the interruption", "a"), /already landed/);
+  assert.match(resumeText("patrol rebase of PR #7 at stage rebased", "a"), /^Resumed the rebase of a where it stopped\.$/);
+  assert.equal(resumeText("something new", "a"), "Resumed a.");
+  assert.equal(resumeText("worker life 2", null), "Worker restarted and went back to work where it left off.");
+  assert.equal(heartbeatText("queue=0 blocked=2 open_prs=1 merges=7 verified_fixed=7 haiku_tokens_in=9 cost_usd=0.1"), "0 queued, 2 waiting on a busy file, 1 open PRs, 7 merged, 7 verified fixed");
+  assert.equal(heartbeatText(""), "all quiet");
+  assert.equal(nightEndText("open issues 45 -> 38; merged=7 verified_fixed=7 cost_usd=0.04"), "Shift ended: open issues 45 → 38, 7 merged, 7 verified fixed.");
+  assert.equal(nightEndText(""), "Shift ended.");
+
+  const { ctx } = makeCtx();
+  seedNight(ctx);
+  const t = "task=M1 step=3 attempt=1";
+  appendFileSync(ctx.logger.file, [
+    `${T(3, 12)} [crew] ${t} event=RESUMED msg="from checkpoint superstep 0; next: fix_1; completed: in"`,
+    `${T(3, 13)} [fixer] ${t} event=RESUMED msg="interrupted Tirion run: reset --hard + clean -fd in the target clone before rerunning"`,
+    `${T(5, 0)} [crew] event=RESUMED msg="night 2026-12-19 in phase patrolling; window ends 2026-12-19T06:30:00.000Z"`,
+  ].join("\n") + "\n");
+  const d = data(ctx);
+  const texts = d.timelineItems.map((e) => e.text).join("\n");
+  assert.doesNotMatch(texts, /superstep|\bfix_\d|\bverify_\d|\bphase\b|\b[a-z_]+=\S/i, texts);
+  assert.match(texts, /Resumed controllers\/api\.js:10 · parseInt → Number\.parseInt from its checkpoint after the chaos test/);
+  assert.match(texts, /Worker restarted and went back to patrolling where it left off\./);
+  assert.match(texts, /Shift ended: open issues 45 → 38\./);
+  assert.match(texts, /the last one: 0 queued, 2 open PRs\./);
+  assert.match(texts, /Claude plan pause: Claude plan five-hour limit reached/);
+  const html = renderDashboard(d, { narrative: "n", links: LINKS });
+  const timeline = html.slice(html.indexOf('id="timeline"'), html.indexOf('id="footer"'));
+  assert.doesNotMatch(timeline, /superstep|fix_1|\bphase\b/);
+});
+
 test("rule descriptions: short human names, topics and labels", () => {
   assert.equal(ruleShort("javascript:S7773"), "parseInt → Number.parseInt");
   assert.equal(ruleShort("x:S1", "Remove this `useless` assignment to variable foo, which is never read again later."), "Remove this useless assignment to variable foo,…");
@@ -470,7 +524,7 @@ test("no raw SonarCloud issue key reaches the timeline, the actions or the failu
   assert.match(shown, /Started app\.js:42 · parseInt → Number\.parseInt \(T1\)/);
   assert.match(shown, /Stopped: app\.js:43 · parseInt → Number\.parseInt — needs a human: gate red on app\.js:43/);
   assert.match(shown, /Merge failed at 07:37 IST \(app\.js:44 · parseInt → Number\.parseInt\)/);
-  assert.match(shown, /last=\.github\/workflows\/a\.yml:3 · write permissions above job level/);
+  assert.match(shown, /the last one: 0 queued\./);
   assert.equal(d.timelineItems.find((e) => e.kind === "task" && e.text.startsWith("Ready")).linkText, "PR #4");
 });
 

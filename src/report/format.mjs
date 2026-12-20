@@ -35,8 +35,22 @@ export const money = (n) => `$${n < 0.01 ? n.toFixed(4) : n.toFixed(2)}`;
 
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+// Plain string code (no regex): runs of other characters become one dash, no dash at either end.
 export function slug(text, taken = new Set()) {
-  const base = String(text).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "") || "group";
+  let out = "";
+  let dash = false;
+  for (const ch of String(text).toLowerCase()) {
+    const ok = (ch >= "a" && ch <= "z") || (ch >= "0" && ch <= "9");
+    if (ok) {
+      if (dash && out) out += "-";
+      out += ch;
+      dash = false;
+    } else dash = true;
+    if (out.length >= 40) break;
+  }
+  let base = out.slice(0, 40);
+  while (base.endsWith("-")) base = base.slice(0, -1);
+  base ||= "group";
   let id = base;
   for (let i = 2; taken.has(id); i += 1) id = `${base}-${i}`;
   taken.add(id);

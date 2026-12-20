@@ -43,7 +43,10 @@ export const TOPICS = Object.freeze({
   tests: { label: "test-code", hint: "Night Crew never edits tests", special: true },
 });
 
-const TEST_PATH = /(^|\/)(tests?|__tests__|e2e[\w-]*|fixtures)\/|\.(test|spec|e2e)\.[cm]?[jt]sx?$/i;
+// Two separate, explicitly grouped checks: a test directory anywhere in the path, or a test file name.
+const TEST_DIR = /(?:^|\/)(?:tests?|__tests__|e2e[\w-]*|fixtures)\//i;
+const TEST_FILE = /\.(?:test|spec|e2e)\.[cm]?[jt]sx?$/i;
+export const isTestPath = (file) => TEST_DIR.test(file) || TEST_FILE.test(file);
 
 // "parseInt → Number.parseInt", else the Sonar message shortened, else the rule key.
 export function ruleShort(rule, message) {
@@ -61,7 +64,7 @@ export function issueLabel({ file, line, rule, message }) {
 
 export function topicOf({ file, rule }) {
   if (file?.startsWith(".github/")) return "ci";
-  if (file && TEST_PATH.test(file)) return "tests";
+  if (file && isTestPath(file)) return "tests";
   return RULES[rule]?.topic ?? `rule:${rule ?? "unknown"}`;
 }
 

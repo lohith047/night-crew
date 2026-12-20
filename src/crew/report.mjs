@@ -31,8 +31,67 @@ export function parseLog(text) {
   return events;
 }
 
-// "window ends …" belongs to the header, not to every row.
-const tidy = (msg) => String(msg ?? "").replace(/;?\s*window[ _]?ends?[ =:]?\s*\S+/gi, "").replace(/;?\s*window_end=\S+/gi, "").trim();
+// "window ends …" belongs to the header, not to every row. Plain string code, no regex.
+export function tidy(msg) {
+  const isWindow = (s) => {
+    const l = s.toLowerCase();
+    return l.startsWith("window ends") || l.startsWith("window end ") || l.startsWith("window_end") || l.startsWith("window_ends");
+  };
+  return String(msg ?? "")
+    .split(";")
+    .map((clause) => clause.trim())
+    .filter((clause) => clause && !isWindow(clause))
+    .map((clause) => clause.split(" ").filter((w) => !isWindow(w)).join(" ").trim())
+    .filter(Boolean)
+    .join("; ");
+}
+
+// key=value words of a log message, e.g. { merged: "7", open_prs: "0" }.
+function keyValues(msg) {
+  const kv = {};
+  for (const word of String(msg ?? "").split(/[\s;]/)) {
+    const i = word.indexOf("=");
+    if (i > 0) kv[word.slice(0, i)] = word.slice(i + 1);
+  }
+  return kv;
+}
+
+export function heartbeatText(msg) {
+  const kv = keyValues(msg);
+  const parts = [];
+  if (kv.queue !== undefined) parts.push(`${kv.queue} queued`);
+  if (kv.blocked && kv.blocked !== "0") parts.push(`${kv.blocked} waiting on a busy file`);
+  if (kv.open_prs !== undefined) parts.push(`${kv.open_prs} open PRs`);
+  if (kv.merges !== undefined) parts.push(`${kv.merges} merged`);
+  if (kv.verified_fixed !== undefined) parts.push(`${kv.verified_fixed} verified fixed`);
+  return parts.join(", ") || "all quiet";
+}
+
+export function nightEndText(msg) {
+  const kv = keyValues(msg);
+  const arrow = String(msg ?? "").split(";")[0].replace("->", "→").trim();
+  const parts = [arrow.startsWith("open issues") ? arrow : null, kv.merged !== undefined ? `${kv.merged} merged` : null, kv.verified_fixed !== undefined ? `${kv.verified_fixed} verified fixed` : null].filter(Boolean);
+  return parts.length ? `Shift ended: ${parts.join(", ")}.` : "Shift ended.";
+}
+
+const PHASE_WORDS = { scouting: "reading the issue list", fixing: "fixing", patrolling: "patrolling", reporting: "writing the report" };
+
+// Plain English for a RESUMED line; never internal names (superstep, fix_1, phase).
+export function resumeText(msg, name, { afterChaos = false } = {}) {
+  const m = String(msg ?? "");
+  const why = afterChaos ? " after the chaos test" : "";
+  if (!name) {
+    const phase = Object.keys(PHASE_WORDS).find((p) => m.includes(`phase ${p}`));
+    return `Worker restarted${why} and went back to ${phase ? PHASE_WORDS[phase] : "work"} where it left off.`;
+  }
+  if (m.startsWith("from checkpoint")) return `Resumed ${name} from its checkpoint${why}; finished steps were not redone.`;
+  if (m.startsWith("interrupted Tirion run")) return `Resumed ${name}${why}: the half-finished Tirion run was reset and started again.`;
+  if (m.startsWith("commit already made")) return `Resumed ${name}${why}: its commit had already landed, so it was recorded, not redone.`;
+  if (m.startsWith("patrol rebase")) return `Resumed the rebase of ${name}${why} where it stopped.`;
+  return `Resumed ${name}${why}.`;
+}
+
+const AFTER_CHAOS_MS = 10 * 60_000;
 const sonarIssueUrl = (project, key) => `https://sonarcloud.io/project/issues?id=${encodeURIComponent(project)}&open=${encodeURIComponent(key)}`;
 
 // Rows never show raw issue keys: a task is "app.js:42 · parseInt → Number.parseInt", with its PR link.
@@ -46,7 +105,10 @@ function timelineItems(events, chaos, { byId, prUrl, scrub }) {
   const chaosResumes = new Set(chaos.map((c) => c.resumeIndex).filter((i) => i !== null));
   let heartbeats = 0;
   let lastBeat = null;
+  let lastChaosAt = -Infinity;
   events.forEach((e, i) => {
+    if (e.event === "CHAOS_KILL" || e.event === "WORKER_EXITED") lastChaosAt = Date.parse(e.at);
+    const afterChaos = Date.parse(e.at) - lastChaosAt <= AFTER_CHAOS_MS;
     const msg = scrub(tidy(e.msg));
     const { t, name } = label(e);
     switch (e.event) {
@@ -79,11 +141,11 @@ function timelineItems(events, chaos, { byId, prUrl, scrub }) {
       }
       case "RESUMED":
         if (chaosResumes.has(i)) break;
-        if (e.task) row(e, "resume", `Picked up ${name} again: ${msg}`, t);
-        else row(e, "resume", `Worker resumed: ${msg}`, null);
+        if (e.task) row(e, "resume", resumeText(e.msg, name, { afterChaos }), t);
+        else row(e, "resume", resumeText(e.msg, null, { afterChaos }), null);
         break;
       case "USAGE_LIMIT":
-        items.push({ at: e.at, kind: "pause", text: `Claude plan pause: ${msg}` });
+        items.push({ at: e.at, kind: "pause", text: `Claude plan pause: ${msg.replaceAll("five_hour", "five-hour")}` });
         break;
       case "USAGE_LIMIT_OVER":
         items.push({ at: e.at, kind: "pause", text: `Claude plan limit reset; Tirion work resumed.` });
@@ -96,14 +158,14 @@ function timelineItems(events, chaos, { byId, prUrl, scrub }) {
         lastBeat = e;
         break;
       case "NIGHT_END":
-        items.push({ at: e.at, kind: "end", text: `Shift ended: ${msg}` });
+        items.push({ at: e.at, kind: "end", text: nightEndText(e.msg) });
         break;
       default:
         break;
     }
   });
   if (heartbeats && lastBeat) {
-    items.push({ at: lastBeat.at, kind: "info", text: `${plural(heartbeats, "heartbeat")} logged through the night (about every 10 minutes); the last said ${scrub(tidy(lastBeat.msg))}.` });
+    items.push({ at: lastBeat.at, kind: "info", text: `${plural(heartbeats, "heartbeat")} logged through the night (about every 10 minutes); the last one: ${heartbeatText(lastBeat.msg)}.` });
   }
   return items.sort((a, b) => a.at.localeCompare(b.at));
 }
