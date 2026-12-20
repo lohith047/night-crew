@@ -41,7 +41,8 @@ th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertic
 details{border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:0 12px}details[open]{padding-bottom:8px}
 summary{cursor:pointer;padding:10px 0;font-weight:600}summary .count{color:var(--muted);font-weight:500}
 details ul{margin:0;padding-left:18px}details li{margin:8px 0}
-.comic{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}@media (min-width:720px){.comic{grid-template-columns:repeat(4,1fr)}}
+.comic{display:grid;grid-template-columns:1fr;gap:10px;max-width:420px;margin:0 auto}
+@media (min-width:600px){.comic{grid-template-columns:repeat(2,1fr);max-width:none}}@media (min-width:860px){.comic{grid-template-columns:repeat(4,1fr)}}
 .panel{width:100%;height:auto;display:block;border-radius:10px}.punchline{text-align:center;font-style:italic;margin:12px 0 0;color:var(--muted)}
 .timeline{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--line)}
 .timeline li{position:relative;margin:0 0 10px;padding-left:12px}.timeline li:before{content:"";position:absolute;left:-21px;top:7px;width:10px;height:10px;border-radius:50%;background:var(--muted)}
@@ -118,7 +119,7 @@ function needs(d) {
 
 function timeline(d) {
   if (!d.timelineItems.length) return `<p class="muted">Nothing was logged during the shift.</p>`;
-  return `<ol class="timeline">${d.timelineItems.map((e) => `<li class="k-${e.kind}"><time datetime="${esc(e.at)}">${istTime(e.at)}</time>${esc(e.text)}</li>`).join("")}</ol>`;
+  return `<ol class="timeline">${d.timelineItems.map((e) => `<li class="k-${e.kind}"><time datetime="${esc(e.at)}">${istTime(e.at)}</time>${esc(e.text)}${e.url && e.linkText ? ` · <a href="${esc(e.url)}">${esc(e.linkText)}</a>` : ""}</li>`).join("")}</ol>`;
 }
 
 function compared(d) {

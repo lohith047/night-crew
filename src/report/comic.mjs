@@ -4,18 +4,38 @@
 import { esc, istHourMinute, istTime, plural } from "./format.mjs";
 
 const SIZE = 200;
-const FONT = 18; // viewBox units; a 200-unit panel is ~150px wide in a 2x2 grid on a 375px phone, so ≥14px.
+const HEIGHT = 250;
+// The art sits below the tallest bubble (five lines end at y=147, its tail at y=161).
+const ART_DY = 40;
+export const MAX_BUBBLE_LINES = 5;
+// Text may run from x=18 to x=180 inside the 184-wide bubble.
+export const BUBBLE_TEXT_WIDTH = 162;
+// viewBox units. The narrowest a panel is ever drawn is ~190px (four across at 860px), so 18 units is
+// ≥17px and the 16-unit labels ≥15px; on a phone panels are one per row and far larger.
+const FONT = 18;
 const LINE = 21;
 const COLORS = { robot: "#8fd3ff", tirion: "#c9b2ff", human: "#f4a261", ink: "#16213e", bubble: "#ffffff", bolt: "#ffd23f", bad: "#e63946", wrench: "#d9dde3" };
 const PANEL_BG = ["#1d2b4f", "#2c3e63", "#3b2f55", "#f7c46c"];
 const TITLE_INK = ["#ffffff", "#ffffff", "#ffffff", "#16213e"];
 
-export function wrap(text, max = 17) {
+// A deliberately generous width estimate (em per character) for system-ui at FONT, in viewBox units.
+export function textWidth(text, font = FONT) {
+  let em = 0;
+  for (const ch of String(text)) {
+    if (" il.,:;'!|ftjI()’".includes(ch)) em += 0.32;
+    else if ("mwMW@".includes(ch)) em += 0.92;
+    else if (/[A-Z]/.test(ch)) em += 0.7;
+    else em += 0.6;
+  }
+  return em * font;
+}
+
+export function wrap(text, maxWidth = BUBBLE_TEXT_WIDTH) {
   const lines = [];
   let line = "";
   for (const word of String(text).split(/\s+/).filter(Boolean)) {
     if (!line) line = word;
-    else if (line.length + 1 + word.length <= max) line += ` ${word}`;
+    else if (textWidth(`${line} ${word}`) <= maxWidth) line += ` ${word}`;
     else {
       lines.push(line);
       line = word;
@@ -26,7 +46,7 @@ export function wrap(text, max = 17) {
 }
 
 function bubble(text, tailX = 60) {
-  const lines = wrap(text).slice(0, 4);
+  const lines = wrap(text);
   const y = 30;
   const h = lines.length * LINE + 12;
   const spans = lines.map((l, i) => `<tspan x="18" dy="${i === 0 ? 0 : LINE}">${esc(l)}</tspan>`).join("");
@@ -48,7 +68,7 @@ function robot(x, y, color, { s = 1, label, mood = "smile" } = {}) {
 <path d="${mouth}" fill="none" stroke="${COLORS.ink}" stroke-width="2" stroke-linecap="round"/>
 <rect x="5" y="32" width="30" height="22" rx="6" fill="${color}" stroke="${COLORS.ink}" stroke-width="2"/>
 <rect x="9" y="54" width="7" height="6" fill="${COLORS.ink}"/><rect x="24" y="54" width="7" height="6" fill="${COLORS.ink}"/>
-</g>${label ? `<text x="${x + 20 * s}" y="${y + 60 * s + 15}" font-size="14" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif">${esc(label)}</text>` : ""}`;
+</g>${label ? `<text x="${x + 20 * s}" y="${y + 60 * s + 17}" font-size="16" font-weight="700" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif">${esc(label)}</text>` : ""}`;
 }
 
 function human(x, y) {
@@ -74,12 +94,14 @@ function clock(cx, cy, r, iso) {
 const hourglass = (x, y) =>
   `<g transform="translate(${x} ${y})"><rect x="-2" y="0" width="22" height="3" fill="${COLORS.ink}"/><rect x="-2" y="27" width="22" height="3" fill="${COLORS.ink}"/><path d="M1 3 L17 3 L9 15 L17 27 L1 27 L9 15 Z" fill="#fdf6e3" stroke="${COLORS.ink}" stroke-width="1.5"/><path d="M5 24 L13 24 L9 18 Z" fill="${COLORS.bolt}"/></g>`;
 
-function panel(i, title, alt, body) {
+// The bubble is drawn in panel coordinates; the art is moved down by ART_DY so they never overlap.
+function panel(i, title, alt, speech, art) {
   const id = `comic-p${i}`;
-  return `<svg class="panel" viewBox="0 0 ${SIZE} ${SIZE}" role="img" aria-labelledby="${id}-t" data-panel="${i}"><title id="${id}-t">${esc(alt)}</title>
-<rect width="${SIZE}" height="${SIZE}" rx="10" fill="${PANEL_BG[i - 1]}"/>
+  return `<svg class="panel" viewBox="0 0 ${SIZE} ${HEIGHT}" role="img" aria-labelledby="${id}-t" data-panel="${i}"><title id="${id}-t">${esc(alt)}</title>
+<rect width="${SIZE}" height="${HEIGHT}" rx="10" fill="${PANEL_BG[i - 1]}"/>
 <text x="10" y="21" font-size="${FONT}" font-weight="700" fill="${TITLE_INK[i - 1]}" font-family="system-ui,-apple-system,Segoe UI,sans-serif">${esc(title)}</text>
-${body}</svg>`;
+<g transform="translate(0 ${ART_DY})">${art}</g>
+${speech}</svg>`;
 }
 
 // The four panels' words, from the report data. Exported for tests and the alt text.
@@ -94,8 +116,9 @@ export function comicScript(d) {
   if (merged > 0) work = ready > 0 ? `Fixed ${fixed}: ${merged} merged, ${ready} ready.` : `Fixed ${fixed}, merged ${merged}.`;
   else if (fixed > 0) work = `Fixed ${fixed}. All waiting for your review.`;
   else work = "Nothing landed tonight.";
+  // Five bubble lines at most: a pause is told in words only when nothing went wrong (the art shows both).
   if (failures) work += ` ${failures} went wrong.`;
-  if (paused) work += " Waited out a plan limit.";
+  else if (paused) work += " Waited out a plan limit.";
   const kills = d.chaosTests;
   const back = d.chaos.filter((c) => c.resumedAt).length;
   let chaos;
@@ -121,7 +144,7 @@ export function renderComic(d, { punchline } = {}) {
   const start = istTime(d.startedAt);
 
   const stars = [[150, 120], [175, 150], [128, 160], [182, 118]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8" fill="#ffffff"/>`).join("");
-  const p1 = panel(1, "Clock-in", `Clock-in at ${start} IST. ${s.clockIn}`, `${bubble(s.clockIn, 40)}${stars}
+  const p1 = panel(1, "Clock-in", `Clock-in at ${start} IST. ${s.clockIn}`, bubble(s.clockIn, 40), `${stars}
 <circle cx="168" cy="140" r="15" fill="#fef3c7"/><circle cx="176" cy="134" r="13" fill="${PANEL_BG[0]}"/>
 ${clock(115, 158, 24, d.startedAt)}${robot(18, 128, COLORS.robot)}${mug(64, 170)}`);
 
@@ -130,7 +153,7 @@ ${clock(115, 158, 24, d.startedAt)}${robot(18, 128, COLORS.robot)}${mug(64, 170)
     : `${robot(22, 128, COLORS.robot)}${wrench(72, 162, -15)}${robot(130, 128, COLORS.tirion, { label: "Tirion" })}`;
   const badBadge = v.failures ? `<circle cx="172" cy="128" r="10" fill="${COLORS.bad}" stroke="#ffffff" stroke-width="2"/><text x="172" y="134" font-size="16" font-weight="800" text-anchor="middle" fill="#ffffff">!</text>` : "";
   const pauseBadge = v.paused ? hourglass(96, 128) : "";
-  const p2 = panel(2, "The work", `The work: the crew robot hands a wrench to Tirion. ${s.work}`, `${bubble(s.work, 50)}${workArt}${badBadge}${pauseBadge}`);
+  const p2 = panel(2, "The work", `The work: the crew robot hands a wrench to Tirion. ${s.work}`, bubble(s.work, 50), `${workArt}${badBadge}${pauseBadge}`);
 
   const chaosArt = v.quiet
     ? `${[[30, 135], [160, 128], [100, 122], [178, 170]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2" fill="#ffffff"/>`).join("")}${robot(80, 128, COLORS.robot)}<text x="132" y="140" font-size="16" fill="#ffffff">z z</text>`
@@ -138,12 +161,12 @@ ${clock(115, 158, 24, d.startedAt)}${robot(18, 128, COLORS.robot)}${mug(64, 170)
 ${robot(20, 128, COLORS.robot, { mood: "worried" })}
 <path d="M62 175 q18 -14 34 0" fill="none" stroke="${COLORS.ink}" stroke-width="3"/><rect x="94" y="168" width="12" height="10" rx="2" fill="${COLORS.wrench}" stroke="${COLORS.ink}" stroke-width="1.5"/>
 <rect x="118" y="165" width="14" height="16" rx="3" fill="#ffffff" stroke="${COLORS.ink}" stroke-width="1.5"/><circle cx="123" cy="173" r="1.5" fill="${COLORS.ink}"/><circle cx="128" cy="173" r="1.5" fill="${COLORS.ink}"/>`;
-  const p3 = panel(3, "The chaos", `The chaos: ${s.chaos}`, `${bubble(s.chaos, 40)}${chaosArt}`);
+  const p3 = panel(3, "The chaos", `The chaos: ${s.chaos}`, bubble(s.chaos, 40), chaosArt);
 
-  const p4 = panel(4, "Handover", `Handover at sunrise: the robot passes a coffee mug to a human. ${s.handover}`, `${bubble(s.handover, 120)}
-<path d="M120 196 A30 30 0 0 1 180 196 Z" fill="#ff9f1c"/>${[0, 30, 60, 90, 120, 150, 180].map((a) => {
+  const p4 = panel(4, "Handover", `Handover at sunrise: the robot passes a coffee mug to a human. ${s.handover}`, bubble(s.handover, 120), `
+<path d="M120 210 A30 30 0 0 1 180 210 Z" fill="#ff9f1c"/>${[0, 30, 60, 90, 120, 150, 180].map((a) => {
     const r = (a * Math.PI) / 180;
-    return `<line x1="${(150 - 34 * Math.cos(r)).toFixed(1)}" y1="${(196 - 34 * Math.sin(r)).toFixed(1)}" x2="${(150 - 42 * Math.cos(r)).toFixed(1)}" y2="${(196 - 42 * Math.sin(r)).toFixed(1)}" stroke="#ff9f1c" stroke-width="2"/>`;
+    return `<line x1="${(150 - 34 * Math.cos(r)).toFixed(1)}" y1="${(210 - 34 * Math.sin(r)).toFixed(1)}" x2="${(150 - 42 * Math.cos(r)).toFixed(1)}" y2="${(210 - 42 * Math.sin(r)).toFixed(1)}" stroke="#ff9f1c" stroke-width="2"/>`;
   }).join("")}
 ${robot(16, 128, COLORS.robot)}${mug(62, 160)}${human(92, 132)}`);
 
