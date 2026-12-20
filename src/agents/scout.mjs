@@ -34,7 +34,7 @@ export function rejectReason(issue) {
 }
 
 // What the morning report shows for a skipped issue, kept with the skip record.
-export const issueDetails = (issue) => ({ rule: issue.rule ?? null, file: fileOf(issue), line: issue.line ?? null, message: issue.message ?? null });
+export const issueDetails = (issue) => ({ rule: issue.rule ?? null, file: fileOf(issue), line: issue.line ?? null, message: issue.message ?? null, type: issue.type ?? null, severity: issue.severity ?? null });
 
 export function prefilter(issues) {
   const candidates = [];

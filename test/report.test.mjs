@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { functionModel } from "@future-agi/omega-core/testing";
 import { FALLBACK_NARRATIVE, factsInWords, sanitizeNarrative, sanitizePunchline, writeNarrative, writePunchline } from "../src/agents/reporter.mjs";
 import { compareNights, enrichSkipped, generateReport, parseLog, reportData, summaryNumbers } from "../src/crew/report.mjs";
-import { comicScript, renderComic, wrap } from "../src/report/comic.mjs";
+import { BUBBLE_TEXT_WIDTH, MAX_BUBBLE_LINES, comicScript, renderComic, textWidth, wrap } from "../src/report/comic.mjs";
+import { issueLabel, ruleShort, topicOf } from "../src/report/rules.mjs";
 import { renderDashboard, renderIndex } from "../src/report/dashboard.mjs";
 import { COLORS, LIMITS, buildDiscordEmbed, clip, discordPayload, embedColor, embedLength, firstSentence } from "../src/report/embed.mjs";
 import { duration, istTime, money, nightDate, shiftText, slug } from "../src/report/format.mjs";
@@ -93,15 +94,15 @@ test("report data: headline, honest failures, grouped needs, 5-minute morning, I
   assert.equal(d.shift, "07:30 → 12:00 IST, 4h 30m");
   assert.deepEqual(d.fixed.map((f) => [f.id, f.pr, f.verified]), [["M1", 3, "fixed"], ["M2", 4, "still_open"], ["R1", 9, null]]);
   const failures = d.failures.map((f) => f.what).join("\n");
-  assert.match(failures, /H1/);
-  assert.match(failures, /M2 merged but still open on master/);
-  assert.match(failures, /PATROL_ERROR at 09:30 IST/);
+  assert.match(failures, /^controllers\/api\.js:10 · parseInt → Number\.parseInt$/m);
+  assert.match(failures, /public\/a <b>\.html:2 · add lang to <html>: merged but still open on master/);
+  assert.match(failures, /Patrol error at 09:30 IST/);
   assert.deepEqual(d.needsGroups.map((g) => [g.id, g.items.length]), [["ready-prs", 1], ["stopped-fixes", 1], ["ci-workflow-file-github", 2]]);
   assert.equal(d.needsCount, 4);
   const ci = d.needsGroups[2].items;
-  assert.deepEqual(ci[1], { key: "S3", rule: "githubactions:S6505", where: ".github/workflows/build.yml:12", message: "Pin this action", prUrl: null, sonarUrl: "https://sonarcloud.io/project/issues?id=lohith047_hackathon-starter&open=S3" });
+  assert.deepEqual(ci[1], { key: "S3", rule: "githubactions:S6505", file: ".github/workflows/build.yml", where: ".github/workflows/build.yml:12", message: "Pin this action", type: null, severity: null, prUrl: null, sonarUrl: "https://sonarcloud.io/project/issues?id=lohith047_hackathon-starter&open=S3" });
   assert.equal(d.actions.length, 3, "at most three actions");
-  assert.ok(d.actions[0].text.startsWith("Check H1"), "failures come first");
+  assert.equal(d.actions[0].text, "Check the stopped fix: controllers/api.js:10 · parseInt → Number.parseInt", "failures come first");
   assert.equal(d.chaos[0].resumedAt, T(3, 11));
   const texts = d.timelineItems.map((e) => e.text).join("\n");
   assert.doesNotMatch(texts, /window ends|window_end/, "no 'window ends' on every row");
@@ -110,23 +111,39 @@ test("report data: headline, honest failures, grouped needs, 5-minute morning, I
   assert.doesNotMatch(texts, /Worker resumed: night/, "the chaos resume is folded into its chaos row");
   assert.match(texts, /2 heartbeats logged through the night/);
   assert.match(texts, /Claude plan pause/);
-  assert.match(texts, /Verified fixed by SonarCloud: M1 is CLOSED on master/);
+  assert.match(texts, /Verified fixed by SonarCloud: controllers\/api\.js:10 · parseInt → Number\.parseInt/);
+  const merged = d.timelineItems.find((e) => e.kind === "merge");
+  assert.deepEqual([merged.text, merged.url, merged.linkText], ["Merged: controllers/api.js:10 · parseInt → Number.parseInt", "https://github.com/lohith047/hackathon-starter/pull/3", "PR #3"]);
   assert.equal(d.endedEarly, false);
   assert.equal(d.numbers.tokens.costUsd, 0.15);
 });
 
-test("the 5-minute morning: PRs to review, then the biggest decisions; nothing when nothing is waiting", () => {
+test("the 5-minute morning: plain verb-first actions ordered by impact (security, reliability, rest)", () => {
   const { ctx } = makeCtx();
   queueTask(ctx, { id: "R1", status: "ready", tier: "T2", pr: { number: 9 } });
+  const skip = (key, reason, rule, file, type, severity) => ({ issueKey: key, reason: `needs_human_review: ${reason}`, rule, file, line: 7, message: "m", type, severity });
   ctx.store.update((s) => {
-    s.scout.skipped = [1, 2, 3].map((n) => ({ issueKey: `A${n}`, reason: "needs_human_review: URL validation needs a design decision." })).concat([{ issueKey: "B", reason: "needs_human_review: test code" }]);
+    s.scout.skipped = [
+      skip("S1", "Slow regex; risk of behaviour change.", "javascript:S8786", "config/passport.js", "CODE_SMELL", "MAJOR"),
+      skip("B1", "Adding a comparator may change sort order.", "javascript:S2871", "config/token-revocation.js", "BUG", "CRITICAL"),
+      skip("C1", "CI workflow file (.github/**)", "githubactions:S8233", ".github/workflows/x.yml", "VULNERABILITY", "MAJOR"),
+      skip("U1", "Request URL validation changes outbound behaviour; needs design decision.", "jssecurity:S8476", "controllers/api.js", "VULNERABILITY", "MINOR"),
+      skip("U2", "Request URL validation changes outbound behaviour; needs design decision.", "jssecurity:S5144", "controllers/api.js", "VULNERABILITY", "MAJOR"),
+      skip("U3", "SSRF fix needs an allowlist.", "jssecurity:S8476", "controllers/ai.js", "VULNERABILITY", "MINOR"),
+      skip("T1x", "test code", "javascript:S9383", "test/tools/start.js", "BUG", "MAJOR"),
+    ];
   });
   const d = reportData(ctx.store.load());
   assert.deepEqual(d.actions.map((a) => [a.text, a.url]), [
-    ["Review PR #9", "https://github.com/lohith047/hackathon-starter/pull/9"],
-    ["Decide on: URL validation needs a design decision (3)", "#needs-url-validation-needs-a-design-decision"],
-    ["Decide on: Test code (1)", "#needs-test-code"],
+    ["Review 3 URL-validation security issues (SSRF risk)", "#needs-request-url-validation-changes-outbound"],
+    ["Look at 1 CI-workflow warning (Night Crew never edits .github/)", "#needs-ci-workflow-file-github"],
+    ["Review PR #9: controllers/api.js:10 · parseInt → Number.parseInt", "https://github.com/lohith047/hackathon-starter/pull/9"],
   ]);
+  assert.equal(d.actions[0].detail, "in controllers/api.js, controllers/ai.js");
+  for (const a of d.actions) {
+    assert.match(a.text, /^(Review|Look at|Check) /, "verb first");
+    assert.doesNotMatch(a.text, /\*|needs_human_review|;|Request URL validation changes/, "no globs or raw reasons");
+  }
   const empty = reportData(makeCtx().ctx.store.load());
   assert.deepEqual(empty.actions, []);
   assert.match(renderDashboard(empty, { narrative: "n", links: LINKS }), /Nothing needs you this morning\./);
@@ -161,6 +178,9 @@ test("dashboard: one self-contained page with every section in order", () => {
   assert.match(html, /Against the night of 18 Dec 2026, from Omega memory\./);
   assert.match(html, /Log timestamps are UTC; this page shows IST\./);
   assert.match(html, /href="https:\/\/x\/trace">Omega trace/);
+  assert.match(html, /Merged: controllers\/api\.js:10 · parseInt → Number\.parseInt · <a href="https:\/\/github\.com\/lohith047\/hackathon-starter\/pull\/3">PR #3<\/a>/);
+  assert.match(html, /\.comic\{display:grid;grid-template-columns:1fr;/, "one panel per row on a phone");
+  assert.match(html, /@media \(min-width:600px\)\{\.comic\{grid-template-columns:repeat\(2,1fr\)/);
   assert.match(html, /<meta name="nc-headline" content="45 → 38 issues · 2 merged · 1 chaos test survived">/);
 });
 
@@ -182,7 +202,7 @@ test("comic: four panels with the night's numbers in the bubbles", () => {
   const d = data(ctx);
   const s = comicScript(d);
   assert.equal(s.clockIn, "45 issues on the board. Coffee's hot.");
-  assert.equal(s.work, "Fixed 3: 2 merged, 1 ready. 3 went wrong. Waited out a plan limit.");
+  assert.equal(s.work, "Fixed 3: 2 merged, 1 ready. 3 went wrong.");
   assert.equal(s.chaos, "Unplugged 1 time. Came back 1 time.");
   assert.equal(s.handover, "38 left, 4 need you, 3 went wrong. Your shift.");
   const svg = renderComic(d, { punchline: "Coffee did the heavy lifting." });
@@ -220,7 +240,7 @@ test("comic edge cases: nothing merged, ready only, zero chaos, real crashes onl
   const cd = reportData(crashed.ctx.store.load(), { logText: readFileSync(crashed.ctx.logger.file, "utf8") });
   assert.equal(comicScript(cd).chaos, "Fell over 1 time. Got back up.");
   assert.equal(cd.headline, "? → ? issues · 0 merged · 1 crash recovered");
-  assert.deepEqual(wrap("a bb ccc dddd", 6), ["a bb", "ccc", "dddd"]);
+  assert.deepEqual(wrap("aa bb cc dd", textWidth("aa bb")), ["aa bb", "cc dd"]);
 });
 
 test("Discord embed: title, dashboard url, colour, linked morning, inline fields, footer", () => {
@@ -231,7 +251,7 @@ test("Discord embed: title, dashboard url, colour, linked morning, inline fields
   assert.equal(e.title, "45 → 38 issues · 2 merged · 1 chaos test survived");
   assert.equal(e.url, "https://lohith047.github.io/night-crew/nights/2026-12-19.html");
   assert.equal(e.color, COLORS.amber, "failures make it amber");
-  assert.match(e.description, /^Long night, steady hands\.\n\n\*\*Your 5-minute morning\*\*\n• \[Check H1/);
+  assert.match(e.description, /^Long night, steady hands\.\n\n\*\*Your 5-minute morning\*\*\n• \[Check the stopped fix/);
   assert.match(e.description, /\(https:\/\/lohith047\.github\.io\/night-crew\/nights\/2026-12-19\.html#wrong\)/, "anchors become absolute links");
   assert.deepEqual(e.fields.map((f) => [f.name, f.value, f.inline]), [["Issues", "45 → 38", true], ["Merged", "2", true], ["Verified fixed", "1", true], ["Chaos tests survived", "1", true], ["Needs you", "4", true], ["Cost", "$0.15", true]]);
   assert.equal(e.footer.text, "Night Crew · Omega + Tirion + SonarQube · 07:30 → 12:00 IST, 4h 30m");
@@ -384,6 +404,118 @@ test("generateReport: failing voices fall back, a failing post is retried next t
   assert.equal((await generateReport(none.ctx, { voice: async () => "Fine night.", punchlineVoice: async () => null })).discord.reason, "disabled");
   const empty = makeCtx({ withState: false });
   await assert.rejects(generateReport(empty.ctx), /no saved state/);
+});
+
+test("rule descriptions: short human names, topics and labels", () => {
+  assert.equal(ruleShort("javascript:S7773"), "parseInt → Number.parseInt");
+  assert.equal(ruleShort("x:S1", "Remove this `useless` assignment to variable foo, which is never read again later."), "Remove this useless assignment to variable foo,…");
+  assert.equal(ruleShort("x:S1", "Short one."), "Short one");
+  assert.equal(ruleShort("x:S1"), "x:S1");
+  assert.equal(issueLabel({ file: "app.js", line: 42, rule: "javascript:S7773" }), "app.js:42 · parseInt → Number.parseInt");
+  assert.equal(issueLabel({ rule: "Web:S5254" }), "add lang to <html>");
+  assert.equal(topicOf({ file: ".github/workflows/a.yml", rule: "jssecurity:S5144" }), "ci");
+  assert.equal(topicOf({ file: "test/a.js", rule: "jssecurity:S5144" }), "tests");
+  assert.equal(topicOf({ file: "src/a.spec.js" }), "tests");
+  assert.equal(topicOf({ file: "a.js", rule: "jssecurity:S5144" }), "url-validation");
+  assert.equal(topicOf({ file: "a.js", rule: "x:S9" }), "rule:x:S9");
+});
+
+test("the narrative never says crash without chaos, describes chaos as deliberate, and keeps to three sentences", () => {
+  const samples = [
+    "The worker was killed or crashed and came back. Rough night. The board is quieter.",
+    "We survived every deliberate chaos test without a crash. Fixes landed. The repo is tidier. Coffee is on. Your shift.",
+    "Crashes everywhere tonight.",
+    "Steady shift. Nothing broke.",
+  ];
+  for (const text of samples) {
+    const out = sanitizeNarrative(text);
+    if (/crash/i.test(out)) assert.match(out, /chaos/i, out);
+    assert.ok((out.match(/[.!?](\s|$)/g) ?? []).length <= 3, out);
+  }
+  assert.equal(sanitizeNarrative(samples[1]), "We survived every deliberate chaos test without a crash. Fixes landed. The repo is tidier.");
+  assert.equal(sanitizeNarrative(samples[0]), "Rough night. The board is quieter.");
+  const { ctx } = makeCtx();
+  seedNight(ctx);
+  const facts = factsInWords(data(ctx));
+  assert.match(facts, /Deliberate chaos tests: a few\. The supervisor unplugged the worker on purpose, as planned/);
+  assert.doesNotMatch(facts, /killed or crashed|Real, unplanned crashes/);
+  assert.match(factsInWords(reportData(makeCtx().ctx.store.load())), /Deliberate chaos tests: none tonight\./);
+});
+
+test("no raw SonarCloud issue key reaches the timeline, the actions or the failures", () => {
+  const K = (n) => `AaKJ8Uf4GQfYWVPx4Oz${n}`;
+  const { ctx } = makeCtx();
+  const issue = (n, file, line, rule) => ({ key: K(n), rule, file, line, message: "m" });
+  queueTask(ctx, { id: K("u"), issue: issue("u", "app.js", 42, "javascript:S7773"), status: "merged", step: 10, stepName: "finished", pr: { number: 2 }, verify: { status: "fixed" } });
+  queueTask(ctx, { id: K("v"), issue: issue("v", "app.js", 43, "javascript:S7773"), status: "needs_human_review", reason: `gate red on ${K("v")}` });
+  queueTask(ctx, { id: K("w"), issue: issue("w", "app.js", 44, "javascript:S7773"), status: "ready", pr: { number: 4 } });
+  ctx.store.update((s) => {
+    s.scout.skipped = [{ issueKey: K("x"), reason: "needs_human_review: CI workflow file (.github/**)", rule: "githubactions:S8233", file: ".github/workflows/a.yml", line: 3, type: "VULNERABILITY", severity: "MAJOR" }];
+    s.endedAt = T(6, 0);
+  });
+  const t = (id) => `task=${id} step=1 attempt=1`;
+  appendFileSync(ctx.logger.file, [
+    `${T(2, 1)} [crew] ${t(K("u"))} event=TASK_START msg="T1 javascript:S7773 app.js:42"`,
+    `${T(2, 2)} [crew] ${t(K("u"))} event=MERGED msg="PR #2 squash-merged"`,
+    `${T(2, 3)} [crew] ${t(K("u"))} event=VERIFIED_FIXED msg="verified fixed: ${K("u")} is CLOSED on master"`,
+    `${T(2, 4)} [fixer] ${t(K("v"))} event=TASK_STOPPED msg="needs_human_review: gate red on ${K("v")}"`,
+    `${T(2, 5)} [verifier] ${t(K("w"))} event=TASK_READY msg="ready: gate green"`,
+    `${T(2, 6)} [crew] ${t(K("w"))} event=RESUMED msg="patrol rebase of ${K("w")}"`,
+    `${T(2, 7)} [crew] ${t(K("w"))} event=MERGE_FAILED msg="not mergeable ${K("x")}"`,
+    `${T(2, 8)} [crew] event=HEARTBEAT msg="queue=0 last=${K("x")}"`,
+  ].join("\n") + "\n");
+  const d = reportData(ctx.store.load(), { logText: readFileSync(ctx.logger.file, "utf8") });
+  const shown = [...d.timelineItems.map((e) => `${e.text} ${e.linkText ?? ""}`), ...d.actions.flatMap((a) => [a.text, a.detail ?? ""]), ...d.failures.flatMap((f) => [f.what, f.why])].join("\n");
+  assert.doesNotMatch(shown, /AaKJ8Uf4GQfYWVPx4Oz/, shown);
+  assert.match(shown, /Started app\.js:42 · parseInt → Number\.parseInt \(T1\)/);
+  assert.match(shown, /Stopped: app\.js:43 · parseInt → Number\.parseInt — needs a human: gate red on app\.js:43/);
+  assert.match(shown, /Merge failed at 07:37 IST \(app\.js:44 · parseInt → Number\.parseInt\)/);
+  assert.match(shown, /last=\.github\/workflows\/a\.yml:3 · write permissions above job level/);
+  assert.equal(d.timelineItems.find((e) => e.kind === "task" && e.text.startsWith("Ready")).linkText, "PR #4");
+});
+
+function comicData(n, { failures = false, paused = false } = {}) {
+  const many = (k) => Array.from({ length: k }, () => ({ resumedAt: "2026-12-19T03:00:00.000Z" }));
+  return {
+    numbers: { prs: { merged: n, ready: n }, baseline: { total: n }, endCounts: { total: n } },
+    fixed: many(n * 2),
+    failures: failures ? many(n) : [],
+    pauses: paused ? [{}] : [],
+    chaosTests: n,
+    chaos: many(n),
+    crashes: n,
+    needsCount: n,
+    startedAt: "2026-12-19T17:30:00.000Z",
+  };
+}
+
+test("comic: every bubble fits inside its bubble for 1-, 2- and 3-digit numbers", () => {
+  for (const n of [1, 22, 333]) {
+    for (const variant of [{}, { failures: true }, { paused: true }, { failures: true, paused: true }]) {
+      const d = comicData(n, variant);
+      const s = comicScript(d);
+      const svg = renderComic(d);
+      for (const text of [s.clockIn, s.work, s.chaos, s.handover]) {
+        const lines = wrap(text);
+        assert.ok(lines.length <= MAX_BUBBLE_LINES, `${n} ${JSON.stringify(variant)}: "${text}" needs ${lines.length} lines`);
+        for (const l of lines) assert.ok(textWidth(l) <= BUBBLE_TEXT_WIDTH, `"${l}" is ${textWidth(l)} wide`);
+      }
+      const spans = (svg.match(/<tspan /g) ?? []).length;
+      assert.equal(spans, [s.clockIn, s.work, s.chaos, s.handover].reduce((k, t) => k + wrap(t).length, 0), "no bubble line is dropped");
+    }
+  }
+  assert.equal(comicScript(comicData(1, { paused: true })).work, "Fixed 2: 1 merged, 1 ready. Waited out a plan limit.");
+});
+
+test("comic: the Tirion label sits inside panel 2", () => {
+  for (const d of [comicData(3), reportData(makeCtx().ctx.store.load())]) {
+    const svg = renderComic(d);
+    const panel2 = svg.slice(svg.indexOf('data-panel="2"'), svg.indexOf('data-panel="3"'));
+    const height = Number(/viewBox="0 0 200 (\d+)"/.exec(svg)[1]);
+    const dy = Number(/<g transform="translate\(0 (\d+)\)">/.exec(panel2)[1]);
+    const y = Number(/y="([\d.]+)" font-size="16"[^>]*>Tirion</.exec(panel2)[1]);
+    assert.ok(y + dy + 4 <= height, `label baseline ${y + dy} in a ${height}-high panel`);
+  }
 });
 
 const env = {
