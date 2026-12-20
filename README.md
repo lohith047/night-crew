@@ -9,7 +9,9 @@ In the morning you get a report that is honest about what failed. Built for the 
 fork, [`lohith047/hackathon-starter`](https://github.com/lohith047/hackathon-starter).
 
 > First real night (2026-12-19): **45 → 38 open issues, 7 PRs merged and verified fixed by SonarCloud, 4 deliberate
-> crashes survived, about $0.04 of Haiku.** Report: [`runs/reports/morning-2026-12-19.md`](runs/reports/morning-2026-12-19.md).
+> chaos tests survived, about $0.04 of Haiku.** Morning dashboard:
+> [lohith047.github.io/night-crew/nights/2026-12-19.html](https://lohith047.github.io/night-crew/nights/2026-12-19.html)
+> (also in the repo at [`docs/nights/2026-12-19.html`](docs/nights/2026-12-19.html)).
 
 ## Architecture
 
@@ -33,7 +35,7 @@ flowchart LR
   FIN -- "T1 + gate green + tests passed" --> M[gh pr merge --squash<br/>--match-head-commit]
   FIN -- "T2 / T3" --> H[Ready for human review]
   M --> P[Patrol: verify issue CLOSED on master,<br/>rebase stale PRs, re-scout every 30 min,<br/>heartbeat every 10 min]
-  P --> R[Reporter agent<br/>Markdown + HTML + Discord]
+  P --> R[Reporter agent<br/>dashboard + comic strip + Discord embed]
   STATE[(runs/state/*.json<br/>atomic, schema-validated)] -.checkpoints.- WF
   SUP[Supervisor + worker lock<br/>restart within 10 s, chaos kills] -.-> WF
 ```
@@ -48,7 +50,7 @@ Every role is a real Omega `agent()` with its own closed tool allowlist, run thr
 | **Scout** | `get_candidates`, `submit_tiers` | After a deterministic pre-filter, sorts each candidate into T1 (maintainability), T2 (single-file reliability), T3 (simple single-file security) or *needs human review*, with a one-line reason, never above the issue's risk ceiling. Re-runs every 30 minutes; only new issues reach the model. |
 | **Fixer** | `prepare_branch`, `run_tirion_fix`, `commit_fix` | Branches from the latest `origin/master`, hands the fix to Tirion, checks the diff touches only the issue's file, commits with hooks on. |
 | **Verifier** | `push_branch`, `open_draft_pr`, `wait_for_gate`, `mark_ready` (+ `give_up` on the final attempt) | Pushes, opens a draft PR on the fork, waits for SonarCloud's analysis of that exact commit. Green: ready. Red: a real `omega_handoff` routed back to the Fixer carrying the exact failing gate conditions. Red twice: comments the reason on the PR and stops. |
-| **Reporter** | none | Writes one short handover paragraph in the voice of a tired-but-proud night-shift worker. It is told the night in words only, and any sentence it writes with a number is dropped; every number in the report comes from state. |
+| **Reporter** | none | Writes one short handover paragraph in the voice of a tired-but-proud night-shift worker. It is told the night in words only, and any sentence it writes with a number is dropped; every number in the report comes from state. It may also add one comic punchline, sanitised the same way. |
 
 The agents run on Claude Haiku 5.5 through Omega's built-in `AnthropicMessagesProvider` (no sampling parameters
 sent). Each call's tokens are recorded in state against its role, so the report can show the cost.
@@ -104,7 +106,8 @@ node src/index.mjs night [--resume]      # nightly entry point: fresh night (new
 node src/index.mjs supervise             # keep a worker running until the window closes (CHAOS=on adds random kills)
 node src/index.mjs run                   # one worker: scout, fix, verify, merge, patrol, report
 node src/index.mjs status                # current night, task, step, attempt and the night's numbers
-node src/index.mjs report [--night YYYY-MM-DD]   # (re)write the morning report; Discord is posted once per night
+node src/index.mjs report [--night YYYY-MM-DD] [--repost]   # (re)write the dashboard; Discord is posted once per night
+                                         # (--repost: one extra embed marked "(re-post: new format)")
 node src/index.mjs tick                  # for a 15-minute OS trigger: runs `night` only when Omega's daily schedule is due
 node src/index.mjs trace <taskId> [--night YYYY-MM-DD]   # one task's Omega trace as a tree (steps, runs, tools, handoffs)
 npm run eval:scout                       # score Scout's tiering on 15 labelled real issues (needs ANTHROPIC_API_KEY)
@@ -151,8 +154,29 @@ credentials. Remove with `schtasks /Delete /TN "Night Crew" /F`. Cron equivalent
 
 - **Run log:** [`runs/night-shift-2026-12-19.log`](runs/night-shift-2026-12-19.log) — every step, every `CHAOS_KILL`
   and `RESUMED`, every merge and verification (committed; `runs/state/` and `runs/tasks/` stay local).
-- **Morning report:** [`runs/reports/morning-2026-12-19.md`](runs/reports/morning-2026-12-19.md) and the
-  self-contained page [`runs/reports/morning-2026-12-19.html`](runs/reports/morning-2026-12-19.html).
+- **Morning dashboard:** [`runs/reports/morning-2026-12-19.html`](runs/reports/morning-2026-12-19.html), published
+  from [`docs/`](docs/index.html) to GitHub Pages.
+
+## The morning report
+
+Three pieces, and every number in them comes from saved state or the run log; the Reporter agent only writes words.
+
+1. **The dashboard** (`runs/reports/morning-<night>.html`, copied to `docs/nights/<night>.html`; `docs/index.html`
+   lists every night). One self-contained page: inline CSS and SVG, no scripts, no external assets, light and dark,
+   phone and desktop. Header with the shift in IST, headline and narrative, "Your 5-minute morning" (at most three
+   linked actions), big-number cards, a before/after bar of issues by type, what went wrong, what was fixed (PR,
+   tier, rule, file:line, verified ✓), what needs you (grouped by reason, collapsible, each with a SonarCloud link),
+   the comic strip, the night's timeline in IST, the comparison with last night from Omega memory, and links to the
+   run log, trace, SonarCloud projects and repo.
+2. **The comic strip**, inside the dashboard: four inline SVG panels drawn from the night (clock-in, the work, the
+   chaos, handover), with art and captions that change when nothing merged, something failed, a Claude-plan pause
+   happened or there was no chaos. A 2×2 grid on a phone.
+3. **A Discord embed** announcing it, posted once per night (recorded in state): headline linking to the page,
+   green / amber / red, the narrative's first sentence and the 5-minute morning, inline fields, @mentions off, and
+   Discord's size limits enforced.
+
+GitHub Pages: **Settings → Pages → Build and deployment → Source: "Deploy from a branch", Branch: `main`, folder:
+`/docs`**. Set `DASHBOARD_BASE_URL` if the site lives elsewhere (default `https://lohith047.github.io/night-crew/`).
 - **Merged PRs on the fork:** [#2](https://github.com/lohith047/hackathon-starter/pull/2),
   [#3](https://github.com/lohith047/hackathon-starter/pull/3), [#4](https://github.com/lohith047/hackathon-starter/pull/4),
   [#5](https://github.com/lohith047/hackathon-starter/pull/5), [#6](https://github.com/lohith047/hackathon-starter/pull/6),

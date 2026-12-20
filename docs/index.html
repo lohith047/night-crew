@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night Crew · every night</title><style>
+:root{color-scheme:light dark;--fg:#172033;--bg:#f3f5fa;--card:#ffffff;--muted:#5b6475;--line:#e3e7ef;--accent:#4f46e5;--good:#16a34a;--warn:#d97706;--bad:#dc2626;--soft:#eef0ff}
+@media (prefers-color-scheme:dark){:root{--fg:#e6e9f2;--bg:#0d1120;--card:#161b2e;--muted:#9aa3b8;--line:#262d47;--accent:#8b8cf8;--good:#4ade80;--warn:#fbbf24;--bad:#f87171;--soft:#1e2340}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:980px;margin:0 auto;padding:20px 14px 40px}
+a{color:var(--accent);text-underline-offset:2px}code{font:0.85em/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;word-break:break-word}
+header .eyebrow{margin:0;font-weight:700;letter-spacing:.02em}header .shift{margin:2px 0 0;color:var(--muted);font-size:.95rem}
+h1{font-size:clamp(1.45rem,4.6vw,2.2rem);line-height:1.2;margin:18px 0 10px}h2{font-size:1.1rem;margin:0 0 12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+#headline{background:transparent;border:0;padding:0}
+.voice{margin:0;font-size:1.05rem;border-left:4px solid var(--accent);padding:4px 0 4px 14px;color:var(--fg)}
+#morning{background:var(--soft);border-color:transparent}#morning ol{margin:0;padding-left:22px}#morning li{margin:8px 0}
+.detail{display:block;color:var(--muted);font-size:.9rem}.muted{color:var(--muted)}
+#numbers{background:transparent;border:0;padding:0}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media (min-width:720px){.cards{grid-template-columns:repeat(5,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 12px}
+.card .num{font-size:1.75rem;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}.card .lbl{color:var(--muted);font-size:.88rem}
+.card.wide{grid-column:1/-1}@media (min-width:720px){.card.wide{grid-column:auto}}
+.bars .row{display:grid;grid-template-columns:64px 1fr 40px;align-items:center;gap:10px;margin:8px 0}
+.bar{display:flex;height:22px;border-radius:11px;overflow:hidden;background:var(--line)}.seg{display:block;height:100%}
+.legend{display:grid;gap:4px;margin-top:10px;font-size:.92rem}.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.ok{color:var(--good)}.warnc{color:var(--warn)}
+#wrong.has{border-color:var(--bad)}#wrong ul{margin:0;padding-left:20px}#wrong li{margin:8px 0}
+.table-wrap{overflow-x:auto;margin:0 -4px}table{width:100%;border-collapse:collapse;font-size:.93rem;min-width:520px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+details{border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:0 12px}details[open]{padding-bottom:8px}
+summary{cursor:pointer;padding:10px 0;font-weight:600}summary .count{color:var(--muted);font-weight:500}
+details ul{margin:0;padding-left:18px}details li{margin:8px 0}
+.comic{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}@media (min-width:720px){.comic{grid-template-columns:repeat(4,1fr)}}
+.panel{width:100%;height:auto;display:block;border-radius:10px}.punchline{text-align:center;font-style:italic;margin:12px 0 0;color:var(--muted)}
+.timeline{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--line)}
+.timeline li{position:relative;margin:0 0 10px;padding-left:12px}.timeline li:before{content:"";position:absolute;left:-21px;top:7px;width:10px;height:10px;border-radius:50%;background:var(--muted)}
+.timeline time{font-variant-numeric:tabular-nums;font-weight:700;margin-right:8px}
+.k-merge:before,.k-verify:before{background:var(--good)!important}.k-chaos:before,.k-crash:before{background:var(--bad)!important}.k-pause:before{background:var(--warn)!important}.k-start:before,.k-end:before{background:var(--accent)!important}
+footer{color:var(--muted);font-size:.9rem;margin-top:22px}footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 8px}
+#nights ul{list-style:none;margin:0;padding:0}#nights li{padding:12px 0;border-bottom:1px solid var(--line)}</style></head><body><main>
+<header id="header"><p class="eyebrow">Night Crew</p><p class="shift">An Omega agent team that pays down SonarQube tech debt overnight.</p></header>
+<section id="nights"><h2>Every night (1 night)</h2><ul><li><a href="nights/2026-12-19.html"><b>Night of 19 Dec 2026</b></a><span class="detail">45 → 38 issues · 7 merged · 4 chaos tests survived</span></li></ul></section>
+</main></body></html>
