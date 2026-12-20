@@ -32,25 +32,46 @@ export function factsInWords(data) {
     `Fixes merged into master: ${some(data.numbers.prs.merged, "none", "a few", "a good handful")}.`,
     `Merged fixes confirmed closed by SonarCloud: ${data.numbers.verifiedFixed === data.numbers.prs.merged && data.numbers.prs.merged > 0 ? "all of them" : some(data.numbers.verifiedFixed, "none yet", "some", "most")}.`,
     `Fixes that failed or stopped for a human: ${some(data.failures.length, "none", "a few", "several")}.`,
-    `Issues left waiting for a human decision: ${some(data.needsYou.length, "none", "a few", "plenty")}.`,
-    `Times the worker was killed or crashed and came back: ${some(data.crashesSurvived, "never", "a few", "many")}.`,
+    `Issues left waiting for a human decision: ${some(data.needsCount ?? data.needsYou.length, "none", "a few", "plenty")}.`,
+    `Deliberate chaos tests (the worker unplugged on purpose) it came back from: ${some(data.chaosTests ?? 0, "none", "a few", "many")}.`,
+    `Real crashes it recovered from: ${some(data.crashes ?? 0, "none", "a few", "many")}.`,
     `Claude plan usage limits hit: ${data.pauses.length ? "yes, had to wait for a reset" : "no"}.`,
     `Open issues on master went ${data.numbers.endCounts && data.numbers.baseline ? (data.numbers.endCounts.total < data.numbers.baseline.total ? "down" : "nowhere") : "unmeasured"}.`,
   ].join("\n");
 }
 
-export async function writeNarrative(ctx, data) {
-  const reporter = agent({ id: "reporter", name: "Reporter", instructions: REPORTER_INSTRUCTIONS, model: ctx.modelIds.reporter, tools: [] });
-  const { workflow } = defineWorkflow({
-    id: "night-crew-report",
-    name: "Night Crew report",
-    steps: [inputStep("in"), agentStep("voice", reporter, { input: `Tonight, in words:\n${factsInWords(data)}\n\nWrite the handover paragraph.` }), outputStep("out")],
-  });
+export const PUNCHLINE_INSTRUCTIONS = [
+  "You are Reporter, captioning the last panel of a four-panel comic about Night Crew's night shift.",
+  "Write ONE punchline of at most ten words: dry, warm, plain. Never use any number, in digits or in words.",
+  "No quotes, no emoji, no hashtags. Answer with the punchline only.",
+].join("\n");
+
+// One short sentence, no numbers, no markup; null when the model's line does not qualify.
+export function sanitizePunchline(text) {
+  const line = String(text ?? "").replace(/["“”*_#`<>]/g, "").replace(/\s+/g, " ").trim();
+  if (!line || line.length > 70 || /\d/.test(line) || NUMBER_WORDS.test(line)) return null;
+  const sentences = line.match(/[^.!?]+[.!?]*/g) ?? [];
+  return sentences.length === 1 ? sentences[0].trim() : null;
+}
+
+async function runReporter(ctx, instructions, input) {
+  const reporter = agent({ id: "reporter", name: "Reporter", instructions, model: ctx.modelIds.reporter, tools: [] });
+  const { workflow } = defineWorkflow({ id: "night-crew-report", name: "Night Crew report", steps: [inputStep("in"), agentStep("voice", reporter, { input }), outputStep("out")] });
   const runtime = new OmegaRuntime({ tools: new ToolRegistry(), providers: registerAll(ctx.providers), ...traceOptions(ctx) });
   const runner = new AgentWorkflowRunner({ runtime, agents: [reporter.spec], journal: false });
   ctx.currentTaskId = null;
   const out = await runner.run(workflow, { input: {} });
   const content = out.steps.find((s) => s.nodeId === "voice")?.output?.content;
   if (out.status !== "succeeded" || typeof content !== "string") throw new Error(`reporter agent ${out.status}`);
-  return sanitizeNarrative(content);
+  return content;
 }
+
+// The comic's optional punchline: one Haiku call per night, sanitised; null if it has a number.
+export async function writePunchline(ctx, data) {
+  return sanitizePunchline(await runReporter(ctx, PUNCHLINE_INSTRUCTIONS, `Tonight, in words:\n${factsInWords(data)}\n\nWrite the punchline.`));
+}
+
+export async function writeNarrative(ctx, data) {
+  return sanitizeNarrative(await runReporter(ctx, REPORTER_INSTRUCTIONS, `Tonight, in words:\n${factsInWords(data)}\n\nWrite the handover paragraph.`));
+}
+
