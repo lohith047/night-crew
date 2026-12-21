@@ -1,10 +1,10 @@
 {
   "protocol": "omega-portable-memory/v1",
   "manifest": {
-    "exportedAt": "2026-12-19T20:00:34.567Z",
+    "exportedAt": "2026-12-21T00:00:07.291Z",
     "exporterId": "night-crew",
-    "recordCount": 8,
-    "operationCount": 8,
+    "recordCount": 21,
+    "operationCount": 46,
     "scopes": [
       "global"
     ],
@@ -297,6 +297,472 @@
       "contentHash": "3a870961239395a92afdebcfaf7d443629c234bb3cb924596d9016e81ab256e1",
       "prevHash": "4252b31210b9d75959fcb9d1afef38abe0a77532896c864092d1e15fc3d5e93c",
       "entryHash": "fbab4ff81b1ead34a698722202662c7239da4eafa0e3d7e64ded6bd226147a62"
+    },
+    {
+      "seq": 8,
+      "recordId": "mem_e79d3d22-5d74-41c4-87d5-4a3fb2908fe7",
+      "record": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: javascript:S7773 in app.js (T1) merged: squash-merged PR #9",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Uf4GQfYWVPx4Ozu|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozu",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #9",
+          "pr": 9,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 42 (RATE_LIMIT_GLOBAL). Behaviour is unchanged. I didn't run any checks, as the task said not to. The same rule also flags lines 43, 44 and 441, w"
+        },
+        "id": "mem_e79d3d22-5d74-41c4-87d5-4a3fb2908fe7",
+        "createdAt": "2026-12-20T17:36:31.324Z",
+        "updatedAt": "2026-12-20T17:36:31.324Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "aea7d0f2a225cfcb1a79cc379b8149e75bd89527671c197b7defb44379417f64",
+      "prevHash": "fbab4ff81b1ead34a698722202662c7239da4eafa0e3d7e64ded6bd226147a62",
+      "entryHash": "9a69df7632139ae698cf31efe36bb542c6b83a6ed454ca10ca10762ad087744d"
+    },
+    {
+      "seq": 9,
+      "recordId": "mem_b661cde2-4c89-4bb6-90f3-8c2055a4f6fc",
+      "record": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: javascript:S7773 in app.js (T1) merged: squash-merged PR #10",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Uf4GQfYWVPx4Ozv|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozv",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #10",
+          "pr": 10,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 43 (RATE_LIMIT_STRICT). Behaviour is unchanged. I didn't run any checks, as the task said not to. The same rule also flags lines 44 and 441, which"
+        },
+        "id": "mem_b661cde2-4c89-4bb6-90f3-8c2055a4f6fc",
+        "createdAt": "2026-12-20T17:38:34.676Z",
+        "updatedAt": "2026-12-20T17:38:34.676Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "4e443daf1d584566c5b44cfb54fba1e444ea7ce8b466e167bbe9eb322e80d204",
+      "prevHash": "9a69df7632139ae698cf31efe36bb542c6b83a6ed454ca10ca10762ad087744d",
+      "entryHash": "b4c6a6128907e76546a837ae74ea918b12b43656c1e0eb3396006eb267f1b48e"
+    },
+    {
+      "seq": 10,
+      "recordId": "mem_c84e0dd8-b693-416a-8cd3-4901badff622",
+      "record": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: javascript:S7773 in app.js (T1) merged: squash-merged PR #11",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Uf4GQfYWVPx4Ozw|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozw",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #11",
+          "pr": 11,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 44 (RATE_LIMIT_LOGIN). Behaviour is unchanged. I ran no checks, as the task said not to. The same rule still flags line 441, which I left alone be"
+        },
+        "id": "mem_c84e0dd8-b693-416a-8cd3-4901badff622",
+        "createdAt": "2026-12-20T17:40:38.953Z",
+        "updatedAt": "2026-12-20T17:40:38.953Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "c0fa51b9bc3bbbbb6f1c736a050d5b633af49a475dc029c47fdfbd143abcb017",
+      "prevHash": "b4c6a6128907e76546a837ae74ea918b12b43656c1e0eb3396006eb267f1b48e",
+      "entryHash": "37a0259fe1b9ad0599b9c6e9e4b2912d1bd06ab7f975a80ba6f63b763657f029"
+    },
+    {
+      "seq": 11,
+      "recordId": "mem_fa1380c6-67fd-4862-a0f0-c73ed5eaae1d",
+      "record": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: javascript:S7773 in config/morgan.js (T1) merged: squash-merged PR #12",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Ue9GQfYWVPx4Ozq|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Ue9GQfYWVPx4Ozq",
+          "rule": "javascript:S7773",
+          "file": "config/morgan.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #12",
+          "pr": 12,
+          "summary": "Replaced parseInt with Number.parseInt at config/morgan.js line 60. Behaviour is unchanged. I ran no checks, as the task said not to."
+        },
+        "id": "mem_fa1380c6-67fd-4862-a0f0-c73ed5eaae1d",
+        "createdAt": "2026-12-20T17:42:43.310Z",
+        "updatedAt": "2026-12-20T17:42:43.310Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "9f6d45e2e57b6780adad6d44a968626eb3c6b3487330855901e03f8d7e38a7d5",
+      "prevHash": "37a0259fe1b9ad0599b9c6e9e4b2912d1bd06ab7f975a80ba6f63b763657f029",
+      "entryHash": "1016773b6e082bb3c3c796fcd0fb49dd9f60d5f1abd231a101ab90d83ff9fcdf"
+    },
+    {
+      "seq": 12,
+      "recordId": "mem_391de644-24cc-4bc1-a84f-fd2f1c1aac25",
+      "record": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: javascript:S7773 in app.js (T1) merged: squash-merged PR #13",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Uf4GQfYWVPx4Ozz|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozz",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #13",
+          "pr": 13,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 441. Behaviour is unchanged. I ran no checks, as the task said not to."
+        },
+        "id": "mem_391de644-24cc-4bc1-a84f-fd2f1c1aac25",
+        "createdAt": "2026-12-20T17:44:50.985Z",
+        "updatedAt": "2026-12-20T17:44:50.985Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "c4d4727175038575d11baf1b42b7fe58ca8890965aba8f725fa70f5527649091",
+      "prevHash": "1016773b6e082bb3c3c796fcd0fb49dd9f60d5f1abd231a101ab90d83ff9fcdf",
+      "entryHash": "75e6322eb7ccf987bd5a4e2e882dadcda5d4df75e4b7a7c842232c9bb02d4ed4"
+    },
+    {
+      "seq": 13,
+      "recordId": "mem_a7dbc762-afac-4b07-bffe-e912f9cb51db",
+      "record": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: Web:S5254 in public/privacy-policy.html (T1) merged: squash-merged PR #14",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "Web:S5254",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UeTGQfYWVPx4Ozh|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UeTGQfYWVPx4Ozh",
+          "rule": "Web:S5254",
+          "file": "public/privacy-policy.html",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #14",
+          "pr": 14,
+          "summary": "Added lang=\"en\" to the <html> element in public/privacy-policy.html."
+        },
+        "id": "mem_a7dbc762-afac-4b07-bffe-e912f9cb51db",
+        "createdAt": "2026-12-20T17:46:22.160Z",
+        "updatedAt": "2026-12-20T17:46:22.160Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "98634aff2fdd35f29748ae16e5b015aab6a2c66a25fcf64ab08f7e6e5920e8b7",
+      "prevHash": "75e6322eb7ccf987bd5a4e2e882dadcda5d4df75e4b7a7c842232c9bb02d4ed4",
+      "entryHash": "a42303d05902e4e3f5665a83a0045c1a1e033ceaec33d7e7d2e538a5548e9fc0"
+    },
+    {
+      "seq": 14,
+      "recordId": "mem_5552a0cc-7ff5-4711-9b51-86b37f0bf984",
+      "record": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: Web:S5254 in public/terms-of-use.html (T1) merged: squash-merged PR #15",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "Web:S5254",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UeqGQfYWVPx4Ozi|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UeqGQfYWVPx4Ozi",
+          "rule": "Web:S5254",
+          "file": "public/terms-of-use.html",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #15",
+          "pr": 15,
+          "summary": "Added lang=\"en\" to the <html> element in public/terms-of-use.html. I didn't run any checks, as the task said not to."
+        },
+        "id": "mem_5552a0cc-7ff5-4711-9b51-86b37f0bf984",
+        "createdAt": "2026-12-20T17:47:52.670Z",
+        "updatedAt": "2026-12-20T17:47:52.670Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "53bd5fd81c985abed76cb97a271d110970f16b6da4f3a9a80188ddd415bdb580",
+      "prevHash": "a42303d05902e4e3f5665a83a0045c1a1e033ceaec33d7e7d2e538a5548e9fc0",
+      "entryHash": "c94249dadbbc3205dcca1774d35d1895871819b9b1129909d363752204dfbdef"
+    },
+    {
+      "seq": 15,
+      "recordId": "mem_91c34bee-4682-48e8-8306-37cc411b4ac1",
+      "record": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: jssecurity:S5145 in controllers/api.js (T3) ready: gate green; PR #16 ready for review",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "jssecurity:S5145",
+          "ready"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UctGQfYWVPx4OzV|ready",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UctGQfYWVPx4OzV",
+          "rule": "jssecurity:S5145",
+          "file": "controllers/api.js",
+          "tier": "T3",
+          "status": "ready",
+          "reason": "gate green; PR #16 ready for review",
+          "pr": 16,
+          "summary": "In getItunes, the section-failure log now replaces CR/LF characters in error.message with spaces before logging. This stops remote response content from injecting log lines. Behaviour is otherwise unc"
+        },
+        "id": "mem_91c34bee-4682-48e8-8306-37cc411b4ac1",
+        "createdAt": "2026-12-20T17:49:48.675Z",
+        "updatedAt": "2026-12-20T17:49:48.675Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "f1d9ccc5b7170905e7eacf8c3ff414c254773b06cdac0e72dad0ab55c45ab4db",
+      "prevHash": "c94249dadbbc3205dcca1774d35d1895871819b9b1129909d363752204dfbdef",
+      "entryHash": "f8c415be0414779613004298ea7fbbfda1c0f1923716ace0b49778aade5b2626"
+    },
+    {
+      "seq": 16,
+      "recordId": "mem_804b602a-55ef-4888-b0cc-4119e34bfecf",
+      "record": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: jssecurity:S5145 in controllers/ai.js (T3) ready: gate green; PR #17 ready for review",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "jssecurity:S5145",
+          "ready"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Ud0GQfYWVPx4Ozc|ready",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Ud0GQfYWVPx4Ozc",
+          "rule": "jssecurity:S5145",
+          "file": "controllers/ai.js",
+          "tier": "T3",
+          "status": "ready",
+          "reason": "gate green; PR #17 ready for review",
+          "pr": 17,
+          "summary": "In callGroqApi, the error log no longer prints the raw Groq error response object. It now logs the derived error message as a string with CR/LF characters replaced by spaces. The thrown error and the "
+        },
+        "id": "mem_804b602a-55ef-4888-b0cc-4119e34bfecf",
+        "createdAt": "2026-12-20T17:51:44.175Z",
+        "updatedAt": "2026-12-20T17:51:44.175Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "e72a40c65d2d7a942564c597e4786d554641277aafc96ef7a30cf4b2ba9e8830",
+      "prevHash": "f8c415be0414779613004298ea7fbbfda1c0f1923716ace0b49778aade5b2626",
+      "entryHash": "e294b9c4e28acd12657ba36f6df6d45a9e367627fcc006c13d0e37f2a85d9c5d"
+    },
+    {
+      "seq": 17,
+      "recordId": "mem_862cb8b6-8bf3-414e-b41a-e88060fed6ba",
+      "record": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: jssecurity:S5145 in controllers/api.js (T3) deferred: night window closed while waiting for PR #16 on controllers/api.js",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "jssecurity:S5145",
+          "deferred"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UctGQfYWVPx4OzQ|deferred",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UctGQfYWVPx4OzQ",
+          "rule": "jssecurity:S5145",
+          "file": "controllers/api.js",
+          "tier": "T3",
+          "status": "deferred",
+          "reason": "night window closed while waiting for PR #16 on controllers/api.js",
+          "pr": null,
+          "summary": null
+        },
+        "id": "mem_862cb8b6-8bf3-414e-b41a-e88060fed6ba",
+        "createdAt": "2026-12-21T00:00:01.539Z",
+        "updatedAt": "2026-12-21T00:00:01.539Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "59cd02f7f4f8c958a39f4a13710e4865975bd7233257152d91736bfdab7c697c",
+      "prevHash": "e294b9c4e28acd12657ba36f6df6d45a9e367627fcc006c13d0e37f2a85d9c5d",
+      "entryHash": "52f7ca0d8c7b443971dec9fb6de7aafa2a9f3e4e17c1c9515b492cf7ff1af8f9"
+    },
+    {
+      "seq": 18,
+      "recordId": "mem_f2042ca8-76b4-48c2-9b31-127569f9e9de",
+      "record": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: jssecurity:S5145 in controllers/api.js (T3) deferred: night window closed while waiting for PR #16 on controllers/api.js",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "jssecurity:S5145",
+          "deferred"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UctGQfYWVPx4OzP|deferred",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UctGQfYWVPx4OzP",
+          "rule": "jssecurity:S5145",
+          "file": "controllers/api.js",
+          "tier": "T3",
+          "status": "deferred",
+          "reason": "night window closed while waiting for PR #16 on controllers/api.js",
+          "pr": null,
+          "summary": null
+        },
+        "id": "mem_f2042ca8-76b4-48c2-9b31-127569f9e9de",
+        "createdAt": "2026-12-21T00:00:01.661Z",
+        "updatedAt": "2026-12-21T00:00:01.661Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "7b9b3e0727ed291dadd6459b67dadacbb798882848f72e11af7ae6acba7b30f7",
+      "prevHash": "52f7ca0d8c7b443971dec9fb6de7aafa2a9f3e4e17c1c9515b492cf7ff1af8f9",
+      "entryHash": "4d268c9a5675c3a4ab8c48e081f044e463f7e34660da21f4b830e2a5959d6f4a"
+    },
+    {
+      "seq": 19,
+      "recordId": "mem_cc53dfc7-9bdd-4abe-856f-c2e17ce02318",
+      "record": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: jssecurity:S5145 in controllers/api.js (T3) deferred: night window closed while waiting for PR #16 on controllers/api.js",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "jssecurity:S5145",
+          "deferred"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UctGQfYWVPx4OzT|deferred",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UctGQfYWVPx4OzT",
+          "rule": "jssecurity:S5145",
+          "file": "controllers/api.js",
+          "tier": "T3",
+          "status": "deferred",
+          "reason": "night window closed while waiting for PR #16 on controllers/api.js",
+          "pr": null,
+          "summary": null
+        },
+        "id": "mem_cc53dfc7-9bdd-4abe-856f-c2e17ce02318",
+        "createdAt": "2026-12-21T00:00:01.670Z",
+        "updatedAt": "2026-12-21T00:00:01.670Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "08dde81ea83719ead79d71a90c985cff03a2f78de0836ad8f3ee7b17ab33cdc2",
+      "prevHash": "4d268c9a5675c3a4ab8c48e081f044e463f7e34660da21f4b830e2a5959d6f4a",
+      "entryHash": "73d3f92444b9adfebb7a5197306e6cac035f5e62f0d39a742ca9c9ca305ee4f9"
+    },
+    {
+      "seq": 20,
+      "recordId": "mem_d7124982-1c7a-4419-8323-322dcea0b307",
+      "record": {
+        "scope": "global",
+        "kind": "semantic",
+        "content": "2026-12-20: open issues 45 -> 38, 7 merged, 7 verified fixed, 38 need a human",
+        "tags": [
+          "night-crew",
+          "night-summary"
+        ],
+        "importance": 0.6,
+        "metadata": {
+          "type": "night-summary",
+          "key": "2026-12-20|summary",
+          "night": "2026-12-20",
+          "before": 45,
+          "after": 38,
+          "merged": 7,
+          "verifiedFixed": 7,
+          "needsYou": 38,
+          "failures": 4,
+          "crashesSurvived": 6,
+          "costUsd": 0.0423
+        },
+        "id": "mem_d7124982-1c7a-4419-8323-322dcea0b307",
+        "createdAt": "2026-12-21T00:00:07.289Z",
+        "updatedAt": "2026-12-21T00:00:07.289Z"
+      },
+      "provenanceStamped": false,
+      "contentHash": "17b6fc744de17159fe4dfc923add9993277e7d0aa7892b7275b72679f739a92d",
+      "prevHash": "73d3f92444b9adfebb7a5197306e6cac035f5e62f0d39a742ca9c9ca305ee4f9",
+      "entryHash": "d4a2d072ec37451ae5554445b062080e02de8dd56bdcdf211b28743a03f511ba"
     }
   ],
   "operations": [
@@ -569,11 +1035,1522 @@
           "costUsd": 0.0407
         }
       }
+    },
+    {
+      "id": "memop_dfdd68ed-e3bd-452c-a4a5-d7c20eff6ac0",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:34:05.399Z",
+      "memoryId": "mem_1575601d-70b1-4041-9809-d04d45d56ff8",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: javascript:S7773 in app.js (T1) merged: squash-merged PR #2",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8Uf4GQfYWVPx4Ozu|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozu",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #2",
+          "pr": 2,
+          "summary": "Replaced parseInt with Number.parseInt on line 42 (RATE_LIMIT_GLOBAL). Lines 43 and 44 use the same pattern, but they are separate issues, so I left them alone. I ran no tests or lint, as instructed."
+        },
+        "id": "mem_1575601d-70b1-4041-9809-d04d45d56ff8",
+        "createdAt": "2026-12-19T20:00:34.286Z",
+        "updatedAt": "2026-12-19T20:00:34.286Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "016d17db2339e668eb2912f690d95eb5d865b480e1a9e5a66c795e4d84adc61b",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-19T20:00:34.567Z",
+          "sourceId": "mem_1575601d-70b1-4041-9809-d04d45d56ff8",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_70bf471b-6fdb-4e6c-9d7a-cfb9990d3534",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:34:05.399Z",
+      "memoryId": "mem_b670670c-8847-43cd-baaf-9a44ed8ff8e6",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: javascript:S7773 in app.js (T1) merged: squash-merged PR #3",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8Uf4GQfYWVPx4Ozv|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozv",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #3",
+          "pr": 3,
+          "summary": "Replaced parseInt with Number.parseInt for RATE_LIMIT_STRICT on line 43 of app.js. I changed only that line and did not run any checks. RATE_LIMIT_LOGIN on line 44 still uses parseInt, since the issue"
+        },
+        "id": "mem_b670670c-8847-43cd-baaf-9a44ed8ff8e6",
+        "createdAt": "2026-12-19T20:00:34.494Z",
+        "updatedAt": "2026-12-19T20:00:34.494Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "016d17db2339e668eb2912f690d95eb5d865b480e1a9e5a66c795e4d84adc61b",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-19T20:00:34.567Z",
+          "sourceId": "mem_b670670c-8847-43cd-baaf-9a44ed8ff8e6",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_9e09b931-7218-406b-80e1-60b88578719c",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:34:05.399Z",
+      "memoryId": "mem_92d897cb-878f-468a-a61a-b4a9705280ed",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: javascript:S7773 in app.js (T1) merged: squash-merged PR #4",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8Uf4GQfYWVPx4Ozw|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozw",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #4",
+          "pr": 4,
+          "summary": "Replaced parseInt with Number.parseInt for RATE_LIMIT_LOGIN in app.js (line 44), matching the two lines above it. Behaviour is unchanged. I did not run any checks, as instructed."
+        },
+        "id": "mem_92d897cb-878f-468a-a61a-b4a9705280ed",
+        "createdAt": "2026-12-19T20:00:34.506Z",
+        "updatedAt": "2026-12-19T20:00:34.506Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "016d17db2339e668eb2912f690d95eb5d865b480e1a9e5a66c795e4d84adc61b",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-19T20:00:34.567Z",
+          "sourceId": "mem_92d897cb-878f-468a-a61a-b4a9705280ed",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_38444d4d-3f8a-4c20-89a4-de90082eb864",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:34:05.399Z",
+      "memoryId": "mem_40827481-8f9c-4294-a441-3f3b77b21e60",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: javascript:S7773 in config/morgan.js (T1) merged: squash-merged PR #5",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8Ue9GQfYWVPx4Ozq|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8Ue9GQfYWVPx4Ozq",
+          "rule": "javascript:S7773",
+          "file": "config/morgan.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #5",
+          "pr": 5,
+          "summary": "Replaced parseInt with Number.parseInt at config/morgan.js line 60. I did not run lint or tests, as the task said not to run commands."
+        },
+        "id": "mem_40827481-8f9c-4294-a441-3f3b77b21e60",
+        "createdAt": "2026-12-19T20:00:34.511Z",
+        "updatedAt": "2026-12-19T20:00:34.511Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "016d17db2339e668eb2912f690d95eb5d865b480e1a9e5a66c795e4d84adc61b",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-19T20:00:34.567Z",
+          "sourceId": "mem_40827481-8f9c-4294-a441-3f3b77b21e60",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_48f5bb89-2821-4593-a05d-235efc5535e9",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:34:05.399Z",
+      "memoryId": "mem_ca69c89a-ba6b-4ef0-8e84-c46f5ec89691",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: javascript:S7773 in app.js (T1) merged: squash-merged PR #6",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8Uf4GQfYWVPx4Ozz|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozz",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #6",
+          "pr": 6,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 441. Behaviour is unchanged. I didn't run any checks, as the task said not to."
+        },
+        "id": "mem_ca69c89a-ba6b-4ef0-8e84-c46f5ec89691",
+        "createdAt": "2026-12-19T20:00:34.516Z",
+        "updatedAt": "2026-12-19T20:00:34.516Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "016d17db2339e668eb2912f690d95eb5d865b480e1a9e5a66c795e4d84adc61b",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-19T20:00:34.567Z",
+          "sourceId": "mem_ca69c89a-ba6b-4ef0-8e84-c46f5ec89691",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_6521e4fa-7bd1-40ef-8b6b-ec6138e49c54",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:34:05.399Z",
+      "memoryId": "mem_e5c2c28f-5d80-49d5-89cc-a13b5b0ff6d5",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: Web:S5254 in public/privacy-policy.html (T1) merged: squash-merged PR #7",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "Web:S5254",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8UeTGQfYWVPx4Ozh|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8UeTGQfYWVPx4Ozh",
+          "rule": "Web:S5254",
+          "file": "public/privacy-policy.html",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #7",
+          "pr": 7,
+          "summary": "Added lang=\"en\" to the <html> element in public/privacy-policy.html. I didn't run any checks, as instructed."
+        },
+        "id": "mem_e5c2c28f-5d80-49d5-89cc-a13b5b0ff6d5",
+        "createdAt": "2026-12-19T20:00:34.520Z",
+        "updatedAt": "2026-12-19T20:00:34.520Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "016d17db2339e668eb2912f690d95eb5d865b480e1a9e5a66c795e4d84adc61b",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-19T20:00:34.567Z",
+          "sourceId": "mem_e5c2c28f-5d80-49d5-89cc-a13b5b0ff6d5",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_9a9ce09d-c454-486d-bdc3-86e99003a6fe",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:34:05.399Z",
+      "memoryId": "mem_cff7b36e-36ce-45d1-a978-eb232d36d612",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: Web:S5254 in public/terms-of-use.html (T1) merged: squash-merged PR #8",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "Web:S5254",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8UeqGQfYWVPx4Ozi|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8UeqGQfYWVPx4Ozi",
+          "rule": "Web:S5254",
+          "file": "public/terms-of-use.html",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #8",
+          "pr": 8,
+          "summary": "Added lang=\"en\" to the <html> element in public/terms-of-use.html."
+        },
+        "id": "mem_cff7b36e-36ce-45d1-a978-eb232d36d612",
+        "createdAt": "2026-12-19T20:00:34.524Z",
+        "updatedAt": "2026-12-19T20:00:34.524Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "016d17db2339e668eb2912f690d95eb5d865b480e1a9e5a66c795e4d84adc61b",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-19T20:00:34.567Z",
+          "sourceId": "mem_cff7b36e-36ce-45d1-a978-eb232d36d612",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_33f57157-a0d0-4fa4-8d9b-5b798e9c5f69",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:34:05.399Z",
+      "memoryId": "mem_ba917499-d6eb-47dc-b65f-06e26bc54312",
+      "after": {
+        "scope": "global",
+        "kind": "semantic",
+        "content": "2026-12-19: open issues 45 -> 38, 7 merged, 7 verified fixed, 33 need a human",
+        "tags": [
+          "night-crew",
+          "night-summary"
+        ],
+        "importance": 0.6,
+        "metadata": {
+          "type": "night-summary",
+          "key": "2026-12-19|summary",
+          "night": "2026-12-19",
+          "before": 45,
+          "after": 38,
+          "merged": 7,
+          "verifiedFixed": 7,
+          "needsYou": 33,
+          "failures": 0,
+          "crashesSurvived": 4,
+          "costUsd": 0.0407
+        },
+        "id": "mem_ba917499-d6eb-47dc-b65f-06e26bc54312",
+        "createdAt": "2026-12-19T20:00:34.565Z",
+        "updatedAt": "2026-12-19T20:00:34.565Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "016d17db2339e668eb2912f690d95eb5d865b480e1a9e5a66c795e4d84adc61b",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-19T20:00:34.567Z",
+          "sourceId": "mem_ba917499-d6eb-47dc-b65f-06e26bc54312",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_59e2a29a-5f7b-4ab9-ae72-fd4b5a8cf48c",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:36:31.325Z",
+      "memoryId": "mem_e79d3d22-5d74-41c4-87d5-4a3fb2908fe7",
+      "after": {
+        "id": "mem_e79d3d22-5d74-41c4-87d5-4a3fb2908fe7",
+        "kind": "episodic",
+        "scope": "global",
+        "content": "2026-12-20: javascript:S7773 in app.js (T1) merged: squash-merged PR #9",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-12-20T17:36:31.324Z",
+        "updatedAt": "2026-12-20T17:36:31.324Z",
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Uf4GQfYWVPx4Ozu|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozu",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #9",
+          "pr": 9,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 42 (RATE_LIMIT_GLOBAL). Behaviour is unchanged. I didn't run any checks, as the task said not to. The same rule also flags lines 43, 44 and 441, w"
+        }
+      }
+    },
+    {
+      "id": "memop_c6b1dd22-303a-41de-9596-06488d670e6a",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:38:34.677Z",
+      "memoryId": "mem_b661cde2-4c89-4bb6-90f3-8c2055a4f6fc",
+      "after": {
+        "id": "mem_b661cde2-4c89-4bb6-90f3-8c2055a4f6fc",
+        "kind": "episodic",
+        "scope": "global",
+        "content": "2026-12-20: javascript:S7773 in app.js (T1) merged: squash-merged PR #10",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-12-20T17:38:34.676Z",
+        "updatedAt": "2026-12-20T17:38:34.676Z",
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Uf4GQfYWVPx4Ozv|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozv",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #10",
+          "pr": 10,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 43 (RATE_LIMIT_STRICT). Behaviour is unchanged. I didn't run any checks, as the task said not to. The same rule also flags lines 44 and 441, which"
+        }
+      }
+    },
+    {
+      "id": "memop_6828e3df-b8a9-4cf4-80a8-7838d059ae99",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:40:38.954Z",
+      "memoryId": "mem_c84e0dd8-b693-416a-8cd3-4901badff622",
+      "after": {
+        "id": "mem_c84e0dd8-b693-416a-8cd3-4901badff622",
+        "kind": "episodic",
+        "scope": "global",
+        "content": "2026-12-20: javascript:S7773 in app.js (T1) merged: squash-merged PR #11",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-12-20T17:40:38.953Z",
+        "updatedAt": "2026-12-20T17:40:38.953Z",
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Uf4GQfYWVPx4Ozw|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozw",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #11",
+          "pr": 11,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 44 (RATE_LIMIT_LOGIN). Behaviour is unchanged. I ran no checks, as the task said not to. The same rule still flags line 441, which I left alone be"
+        }
+      }
+    },
+    {
+      "id": "memop_5cb1a5d8-ac35-4ee4-9ddc-5653e2328047",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:42:43.311Z",
+      "memoryId": "mem_fa1380c6-67fd-4862-a0f0-c73ed5eaae1d",
+      "after": {
+        "id": "mem_fa1380c6-67fd-4862-a0f0-c73ed5eaae1d",
+        "kind": "episodic",
+        "scope": "global",
+        "content": "2026-12-20: javascript:S7773 in config/morgan.js (T1) merged: squash-merged PR #12",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-12-20T17:42:43.310Z",
+        "updatedAt": "2026-12-20T17:42:43.310Z",
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Ue9GQfYWVPx4Ozq|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Ue9GQfYWVPx4Ozq",
+          "rule": "javascript:S7773",
+          "file": "config/morgan.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #12",
+          "pr": 12,
+          "summary": "Replaced parseInt with Number.parseInt at config/morgan.js line 60. Behaviour is unchanged. I ran no checks, as the task said not to."
+        }
+      }
+    },
+    {
+      "id": "memop_d09e84e3-f0c9-411e-9497-99909d92bfef",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:44:50.986Z",
+      "memoryId": "mem_391de644-24cc-4bc1-a84f-fd2f1c1aac25",
+      "after": {
+        "id": "mem_391de644-24cc-4bc1-a84f-fd2f1c1aac25",
+        "kind": "episodic",
+        "scope": "global",
+        "content": "2026-12-20: javascript:S7773 in app.js (T1) merged: squash-merged PR #13",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-12-20T17:44:50.985Z",
+        "updatedAt": "2026-12-20T17:44:50.985Z",
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Uf4GQfYWVPx4Ozz|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozz",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #13",
+          "pr": 13,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 441. Behaviour is unchanged. I ran no checks, as the task said not to."
+        }
+      }
+    },
+    {
+      "id": "memop_c00cb7d6-587b-4320-a93b-cc39d7b003bc",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:46:22.161Z",
+      "memoryId": "mem_a7dbc762-afac-4b07-bffe-e912f9cb51db",
+      "after": {
+        "id": "mem_a7dbc762-afac-4b07-bffe-e912f9cb51db",
+        "kind": "episodic",
+        "scope": "global",
+        "content": "2026-12-20: Web:S5254 in public/privacy-policy.html (T1) merged: squash-merged PR #14",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "Web:S5254",
+          "merged"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-12-20T17:46:22.160Z",
+        "updatedAt": "2026-12-20T17:46:22.160Z",
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UeTGQfYWVPx4Ozh|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UeTGQfYWVPx4Ozh",
+          "rule": "Web:S5254",
+          "file": "public/privacy-policy.html",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #14",
+          "pr": 14,
+          "summary": "Added lang=\"en\" to the <html> element in public/privacy-policy.html."
+        }
+      }
+    },
+    {
+      "id": "memop_7eba0dd7-0d71-4609-81ea-74ed7d0dbafe",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:47:52.671Z",
+      "memoryId": "mem_5552a0cc-7ff5-4711-9b51-86b37f0bf984",
+      "after": {
+        "id": "mem_5552a0cc-7ff5-4711-9b51-86b37f0bf984",
+        "kind": "episodic",
+        "scope": "global",
+        "content": "2026-12-20: Web:S5254 in public/terms-of-use.html (T1) merged: squash-merged PR #15",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "Web:S5254",
+          "merged"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-12-20T17:47:52.670Z",
+        "updatedAt": "2026-12-20T17:47:52.670Z",
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UeqGQfYWVPx4Ozi|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UeqGQfYWVPx4Ozi",
+          "rule": "Web:S5254",
+          "file": "public/terms-of-use.html",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #15",
+          "pr": 15,
+          "summary": "Added lang=\"en\" to the <html> element in public/terms-of-use.html. I didn't run any checks, as the task said not to."
+        }
+      }
+    },
+    {
+      "id": "memop_1076ff66-f4f2-4198-8844-68a08f935928",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:49:48.676Z",
+      "memoryId": "mem_91c34bee-4682-48e8-8306-37cc411b4ac1",
+      "after": {
+        "id": "mem_91c34bee-4682-48e8-8306-37cc411b4ac1",
+        "kind": "episodic",
+        "scope": "global",
+        "content": "2026-12-20: jssecurity:S5145 in controllers/api.js (T3) ready: gate green; PR #16 ready for review",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "jssecurity:S5145",
+          "ready"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-12-20T17:49:48.675Z",
+        "updatedAt": "2026-12-20T17:49:48.675Z",
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UctGQfYWVPx4OzV|ready",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UctGQfYWVPx4OzV",
+          "rule": "jssecurity:S5145",
+          "file": "controllers/api.js",
+          "tier": "T3",
+          "status": "ready",
+          "reason": "gate green; PR #16 ready for review",
+          "pr": 16,
+          "summary": "In getItunes, the section-failure log now replaces CR/LF characters in error.message with spaces before logging. This stops remote response content from injecting log lines. Behaviour is otherwise unc"
+        }
+      }
+    },
+    {
+      "id": "memop_074d90c6-4dc4-437f-8925-0826e7e2241e",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T17:51:44.176Z",
+      "memoryId": "mem_804b602a-55ef-4888-b0cc-4119e34bfecf",
+      "after": {
+        "id": "mem_804b602a-55ef-4888-b0cc-4119e34bfecf",
+        "kind": "episodic",
+        "scope": "global",
+        "content": "2026-12-20: jssecurity:S5145 in controllers/ai.js (T3) ready: gate green; PR #17 ready for review",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "jssecurity:S5145",
+          "ready"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-12-20T17:51:44.175Z",
+        "updatedAt": "2026-12-20T17:51:44.175Z",
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Ud0GQfYWVPx4Ozc|ready",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Ud0GQfYWVPx4Ozc",
+          "rule": "jssecurity:S5145",
+          "file": "controllers/ai.js",
+          "tier": "T3",
+          "status": "ready",
+          "reason": "gate green; PR #17 ready for review",
+          "pr": 17,
+          "summary": "In callGroqApi, the error log no longer prints the raw Groq error response object. It now logs the derived error message as a string with CR/LF characters replaced by spaces. The thrown error and the "
+        }
+      }
+    },
+    {
+      "id": "memop_7125f5ca-efe0-4fe6-b0e3-2290b2058d20",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_1575601d-70b1-4041-9809-d04d45d56ff8",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: javascript:S7773 in app.js (T1) merged: squash-merged PR #2",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8Uf4GQfYWVPx4Ozu|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozu",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #2",
+          "pr": 2,
+          "summary": "Replaced parseInt with Number.parseInt on line 42 (RATE_LIMIT_GLOBAL). Lines 43 and 44 use the same pattern, but they are separate issues, so I left them alone. I ran no tests or lint, as instructed."
+        },
+        "id": "mem_1575601d-70b1-4041-9809-d04d45d56ff8",
+        "createdAt": "2026-12-19T20:00:34.286Z",
+        "updatedAt": "2026-12-19T20:00:34.286Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_1575601d-70b1-4041-9809-d04d45d56ff8",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_ab66c510-0f15-430a-b16b-ddcb81f8a1d9",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_b670670c-8847-43cd-baaf-9a44ed8ff8e6",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: javascript:S7773 in app.js (T1) merged: squash-merged PR #3",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8Uf4GQfYWVPx4Ozv|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozv",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #3",
+          "pr": 3,
+          "summary": "Replaced parseInt with Number.parseInt for RATE_LIMIT_STRICT on line 43 of app.js. I changed only that line and did not run any checks. RATE_LIMIT_LOGIN on line 44 still uses parseInt, since the issue"
+        },
+        "id": "mem_b670670c-8847-43cd-baaf-9a44ed8ff8e6",
+        "createdAt": "2026-12-19T20:00:34.494Z",
+        "updatedAt": "2026-12-19T20:00:34.494Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_b670670c-8847-43cd-baaf-9a44ed8ff8e6",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_b7edffd4-f41b-462d-89c1-981e7b90344d",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_92d897cb-878f-468a-a61a-b4a9705280ed",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: javascript:S7773 in app.js (T1) merged: squash-merged PR #4",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8Uf4GQfYWVPx4Ozw|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozw",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #4",
+          "pr": 4,
+          "summary": "Replaced parseInt with Number.parseInt for RATE_LIMIT_LOGIN in app.js (line 44), matching the two lines above it. Behaviour is unchanged. I did not run any checks, as instructed."
+        },
+        "id": "mem_92d897cb-878f-468a-a61a-b4a9705280ed",
+        "createdAt": "2026-12-19T20:00:34.506Z",
+        "updatedAt": "2026-12-19T20:00:34.506Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_92d897cb-878f-468a-a61a-b4a9705280ed",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_0e3fef79-f4a7-4825-9f56-546df188ab8a",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_40827481-8f9c-4294-a441-3f3b77b21e60",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: javascript:S7773 in config/morgan.js (T1) merged: squash-merged PR #5",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8Ue9GQfYWVPx4Ozq|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8Ue9GQfYWVPx4Ozq",
+          "rule": "javascript:S7773",
+          "file": "config/morgan.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #5",
+          "pr": 5,
+          "summary": "Replaced parseInt with Number.parseInt at config/morgan.js line 60. I did not run lint or tests, as the task said not to run commands."
+        },
+        "id": "mem_40827481-8f9c-4294-a441-3f3b77b21e60",
+        "createdAt": "2026-12-19T20:00:34.511Z",
+        "updatedAt": "2026-12-19T20:00:34.511Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_40827481-8f9c-4294-a441-3f3b77b21e60",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_2933ee0f-a1c8-43e3-a634-58ed4ec28a5e",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_ca69c89a-ba6b-4ef0-8e84-c46f5ec89691",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: javascript:S7773 in app.js (T1) merged: squash-merged PR #6",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8Uf4GQfYWVPx4Ozz|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozz",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #6",
+          "pr": 6,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 441. Behaviour is unchanged. I didn't run any checks, as the task said not to."
+        },
+        "id": "mem_ca69c89a-ba6b-4ef0-8e84-c46f5ec89691",
+        "createdAt": "2026-12-19T20:00:34.516Z",
+        "updatedAt": "2026-12-19T20:00:34.516Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_ca69c89a-ba6b-4ef0-8e84-c46f5ec89691",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_a617ce33-5954-4a05-812e-c378317e3e69",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_e5c2c28f-5d80-49d5-89cc-a13b5b0ff6d5",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: Web:S5254 in public/privacy-policy.html (T1) merged: squash-merged PR #7",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "Web:S5254",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8UeTGQfYWVPx4Ozh|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8UeTGQfYWVPx4Ozh",
+          "rule": "Web:S5254",
+          "file": "public/privacy-policy.html",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #7",
+          "pr": 7,
+          "summary": "Added lang=\"en\" to the <html> element in public/privacy-policy.html. I didn't run any checks, as instructed."
+        },
+        "id": "mem_e5c2c28f-5d80-49d5-89cc-a13b5b0ff6d5",
+        "createdAt": "2026-12-19T20:00:34.520Z",
+        "updatedAt": "2026-12-19T20:00:34.520Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_e5c2c28f-5d80-49d5-89cc-a13b5b0ff6d5",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_9127aa6c-8506-4915-bacd-eaab12bff9d7",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_cff7b36e-36ce-45d1-a978-eb232d36d612",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-19: Web:S5254 in public/terms-of-use.html (T1) merged: squash-merged PR #8",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "Web:S5254",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-19|AaKJ8UeqGQfYWVPx4Ozi|merged",
+          "night": "2026-12-19",
+          "issueKey": "AaKJ8UeqGQfYWVPx4Ozi",
+          "rule": "Web:S5254",
+          "file": "public/terms-of-use.html",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #8",
+          "pr": 8,
+          "summary": "Added lang=\"en\" to the <html> element in public/terms-of-use.html."
+        },
+        "id": "mem_cff7b36e-36ce-45d1-a978-eb232d36d612",
+        "createdAt": "2026-12-19T20:00:34.524Z",
+        "updatedAt": "2026-12-19T20:00:34.524Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_cff7b36e-36ce-45d1-a978-eb232d36d612",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_c961a11c-18ca-476c-8778-fd6ea36b6966",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_ba917499-d6eb-47dc-b65f-06e26bc54312",
+      "after": {
+        "scope": "global",
+        "kind": "semantic",
+        "content": "2026-12-19: open issues 45 -> 38, 7 merged, 7 verified fixed, 33 need a human",
+        "tags": [
+          "night-crew",
+          "night-summary"
+        ],
+        "importance": 0.6,
+        "metadata": {
+          "type": "night-summary",
+          "key": "2026-12-19|summary",
+          "night": "2026-12-19",
+          "before": 45,
+          "after": 38,
+          "merged": 7,
+          "verifiedFixed": 7,
+          "needsYou": 33,
+          "failures": 0,
+          "crashesSurvived": 4,
+          "costUsd": 0.0407
+        },
+        "id": "mem_ba917499-d6eb-47dc-b65f-06e26bc54312",
+        "createdAt": "2026-12-19T20:00:34.565Z",
+        "updatedAt": "2026-12-19T20:00:34.565Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_ba917499-d6eb-47dc-b65f-06e26bc54312",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_0125f400-554a-435e-9290-0da53807ac34",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_e79d3d22-5d74-41c4-87d5-4a3fb2908fe7",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: javascript:S7773 in app.js (T1) merged: squash-merged PR #9",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Uf4GQfYWVPx4Ozu|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozu",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #9",
+          "pr": 9,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 42 (RATE_LIMIT_GLOBAL). Behaviour is unchanged. I didn't run any checks, as the task said not to. The same rule also flags lines 43, 44 and 441, w"
+        },
+        "id": "mem_e79d3d22-5d74-41c4-87d5-4a3fb2908fe7",
+        "createdAt": "2026-12-20T17:36:31.324Z",
+        "updatedAt": "2026-12-20T17:36:31.324Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_e79d3d22-5d74-41c4-87d5-4a3fb2908fe7",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_c25dc413-d846-498b-8125-93d4b2c59800",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_b661cde2-4c89-4bb6-90f3-8c2055a4f6fc",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: javascript:S7773 in app.js (T1) merged: squash-merged PR #10",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Uf4GQfYWVPx4Ozv|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozv",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #10",
+          "pr": 10,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 43 (RATE_LIMIT_STRICT). Behaviour is unchanged. I didn't run any checks, as the task said not to. The same rule also flags lines 44 and 441, which"
+        },
+        "id": "mem_b661cde2-4c89-4bb6-90f3-8c2055a4f6fc",
+        "createdAt": "2026-12-20T17:38:34.676Z",
+        "updatedAt": "2026-12-20T17:38:34.676Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_b661cde2-4c89-4bb6-90f3-8c2055a4f6fc",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_68970818-4b6c-4282-b035-27712afb0dc3",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_c84e0dd8-b693-416a-8cd3-4901badff622",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: javascript:S7773 in app.js (T1) merged: squash-merged PR #11",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Uf4GQfYWVPx4Ozw|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozw",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #11",
+          "pr": 11,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 44 (RATE_LIMIT_LOGIN). Behaviour is unchanged. I ran no checks, as the task said not to. The same rule still flags line 441, which I left alone be"
+        },
+        "id": "mem_c84e0dd8-b693-416a-8cd3-4901badff622",
+        "createdAt": "2026-12-20T17:40:38.953Z",
+        "updatedAt": "2026-12-20T17:40:38.953Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_c84e0dd8-b693-416a-8cd3-4901badff622",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_ca9c662c-221e-480c-927b-83270a796192",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_fa1380c6-67fd-4862-a0f0-c73ed5eaae1d",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: javascript:S7773 in config/morgan.js (T1) merged: squash-merged PR #12",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Ue9GQfYWVPx4Ozq|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Ue9GQfYWVPx4Ozq",
+          "rule": "javascript:S7773",
+          "file": "config/morgan.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #12",
+          "pr": 12,
+          "summary": "Replaced parseInt with Number.parseInt at config/morgan.js line 60. Behaviour is unchanged. I ran no checks, as the task said not to."
+        },
+        "id": "mem_fa1380c6-67fd-4862-a0f0-c73ed5eaae1d",
+        "createdAt": "2026-12-20T17:42:43.310Z",
+        "updatedAt": "2026-12-20T17:42:43.310Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_fa1380c6-67fd-4862-a0f0-c73ed5eaae1d",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_bce3cb36-a1c7-4e94-b3d5-e8dc3c39235a",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_391de644-24cc-4bc1-a84f-fd2f1c1aac25",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: javascript:S7773 in app.js (T1) merged: squash-merged PR #13",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "javascript:S7773",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Uf4GQfYWVPx4Ozz|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Uf4GQfYWVPx4Ozz",
+          "rule": "javascript:S7773",
+          "file": "app.js",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #13",
+          "pr": 13,
+          "summary": "Replaced parseInt with Number.parseInt at app.js line 441. Behaviour is unchanged. I ran no checks, as the task said not to."
+        },
+        "id": "mem_391de644-24cc-4bc1-a84f-fd2f1c1aac25",
+        "createdAt": "2026-12-20T17:44:50.985Z",
+        "updatedAt": "2026-12-20T17:44:50.985Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_391de644-24cc-4bc1-a84f-fd2f1c1aac25",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_df1cd993-80d9-42f3-935e-b138d8b9c544",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_a7dbc762-afac-4b07-bffe-e912f9cb51db",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: Web:S5254 in public/privacy-policy.html (T1) merged: squash-merged PR #14",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "Web:S5254",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UeTGQfYWVPx4Ozh|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UeTGQfYWVPx4Ozh",
+          "rule": "Web:S5254",
+          "file": "public/privacy-policy.html",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #14",
+          "pr": 14,
+          "summary": "Added lang=\"en\" to the <html> element in public/privacy-policy.html."
+        },
+        "id": "mem_a7dbc762-afac-4b07-bffe-e912f9cb51db",
+        "createdAt": "2026-12-20T17:46:22.160Z",
+        "updatedAt": "2026-12-20T17:46:22.160Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_a7dbc762-afac-4b07-bffe-e912f9cb51db",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_868b265d-7d34-45a4-aad0-33f3d4984eb7",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_5552a0cc-7ff5-4711-9b51-86b37f0bf984",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: Web:S5254 in public/terms-of-use.html (T1) merged: squash-merged PR #15",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "Web:S5254",
+          "merged"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UeqGQfYWVPx4Ozi|merged",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UeqGQfYWVPx4Ozi",
+          "rule": "Web:S5254",
+          "file": "public/terms-of-use.html",
+          "tier": "T1",
+          "status": "merged",
+          "reason": "squash-merged PR #15",
+          "pr": 15,
+          "summary": "Added lang=\"en\" to the <html> element in public/terms-of-use.html. I didn't run any checks, as the task said not to."
+        },
+        "id": "mem_5552a0cc-7ff5-4711-9b51-86b37f0bf984",
+        "createdAt": "2026-12-20T17:47:52.670Z",
+        "updatedAt": "2026-12-20T17:47:52.670Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_5552a0cc-7ff5-4711-9b51-86b37f0bf984",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_7ba4b0d2-f0eb-4aa9-8ca1-94400ac37f43",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_91c34bee-4682-48e8-8306-37cc411b4ac1",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: jssecurity:S5145 in controllers/api.js (T3) ready: gate green; PR #16 ready for review",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "jssecurity:S5145",
+          "ready"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UctGQfYWVPx4OzV|ready",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UctGQfYWVPx4OzV",
+          "rule": "jssecurity:S5145",
+          "file": "controllers/api.js",
+          "tier": "T3",
+          "status": "ready",
+          "reason": "gate green; PR #16 ready for review",
+          "pr": 16,
+          "summary": "In getItunes, the section-failure log now replaces CR/LF characters in error.message with spaces before logging. This stops remote response content from injecting log lines. Behaviour is otherwise unc"
+        },
+        "id": "mem_91c34bee-4682-48e8-8306-37cc411b4ac1",
+        "createdAt": "2026-12-20T17:49:48.675Z",
+        "updatedAt": "2026-12-20T17:49:48.675Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_91c34bee-4682-48e8-8306-37cc411b4ac1",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_cea2505b-b9d5-48b7-b596-29804bf8cae5",
+      "kind": "record.put",
+      "createdAt": "2026-12-20T23:45:10.143Z",
+      "memoryId": "mem_804b602a-55ef-4888-b0cc-4119e34bfecf",
+      "after": {
+        "scope": "global",
+        "kind": "episodic",
+        "content": "2026-12-20: jssecurity:S5145 in controllers/ai.js (T3) ready: gate green; PR #17 ready for review",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "jssecurity:S5145",
+          "ready"
+        ],
+        "importance": 0.5,
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8Ud0GQfYWVPx4Ozc|ready",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8Ud0GQfYWVPx4Ozc",
+          "rule": "jssecurity:S5145",
+          "file": "controllers/ai.js",
+          "tier": "T3",
+          "status": "ready",
+          "reason": "gate green; PR #17 ready for review",
+          "pr": 17,
+          "summary": "In callGroqApi, the error log no longer prints the raw Groq error response object. It now logs the derived error message as a string with CR/LF characters replaced by spaces. The thrown error and the "
+        },
+        "id": "mem_804b602a-55ef-4888-b0cc-4119e34bfecf",
+        "createdAt": "2026-12-20T17:51:44.175Z",
+        "updatedAt": "2026-12-20T17:51:44.175Z"
+      },
+      "metadata": {
+        "portableImport": {
+          "bundleHash": "2f77d7cb57df486ae23d7bd5598d457d720fed69bc639e3ca606f3317c505ed5",
+          "exporterId": "night-crew",
+          "exportedAt": "2026-12-20T17:51:44.177Z",
+          "sourceId": "mem_804b602a-55ef-4888-b0cc-4119e34bfecf",
+          "preservedIds": true
+        }
+      }
+    },
+    {
+      "id": "memop_6116db1f-8dbe-4516-ae59-e000883f36b3",
+      "kind": "record.put",
+      "createdAt": "2026-12-21T00:00:01.655Z",
+      "memoryId": "mem_862cb8b6-8bf3-414e-b41a-e88060fed6ba",
+      "after": {
+        "id": "mem_862cb8b6-8bf3-414e-b41a-e88060fed6ba",
+        "kind": "episodic",
+        "scope": "global",
+        "content": "2026-12-20: jssecurity:S5145 in controllers/api.js (T3) deferred: night window closed while waiting for PR #16 on controllers/api.js",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "jssecurity:S5145",
+          "deferred"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-12-21T00:00:01.539Z",
+        "updatedAt": "2026-12-21T00:00:01.539Z",
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UctGQfYWVPx4OzQ|deferred",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UctGQfYWVPx4OzQ",
+          "rule": "jssecurity:S5145",
+          "file": "controllers/api.js",
+          "tier": "T3",
+          "status": "deferred",
+          "reason": "night window closed while waiting for PR #16 on controllers/api.js",
+          "pr": null,
+          "summary": null
+        }
+      }
+    },
+    {
+      "id": "memop_3aaa4687-7e9c-4549-9526-d5885cb6e1d3",
+      "kind": "record.put",
+      "createdAt": "2026-12-21T00:00:01.665Z",
+      "memoryId": "mem_f2042ca8-76b4-48c2-9b31-127569f9e9de",
+      "after": {
+        "id": "mem_f2042ca8-76b4-48c2-9b31-127569f9e9de",
+        "kind": "episodic",
+        "scope": "global",
+        "content": "2026-12-20: jssecurity:S5145 in controllers/api.js (T3) deferred: night window closed while waiting for PR #16 on controllers/api.js",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "jssecurity:S5145",
+          "deferred"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-12-21T00:00:01.661Z",
+        "updatedAt": "2026-12-21T00:00:01.661Z",
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UctGQfYWVPx4OzP|deferred",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UctGQfYWVPx4OzP",
+          "rule": "jssecurity:S5145",
+          "file": "controllers/api.js",
+          "tier": "T3",
+          "status": "deferred",
+          "reason": "night window closed while waiting for PR #16 on controllers/api.js",
+          "pr": null,
+          "summary": null
+        }
+      }
+    },
+    {
+      "id": "memop_508b7c64-6c9a-4c72-b33d-d68779a20f92",
+      "kind": "record.put",
+      "createdAt": "2026-12-21T00:00:01.671Z",
+      "memoryId": "mem_cc53dfc7-9bdd-4abe-856f-c2e17ce02318",
+      "after": {
+        "id": "mem_cc53dfc7-9bdd-4abe-856f-c2e17ce02318",
+        "kind": "episodic",
+        "scope": "global",
+        "content": "2026-12-20: jssecurity:S5145 in controllers/api.js (T3) deferred: night window closed while waiting for PR #16 on controllers/api.js",
+        "tags": [
+          "night-crew",
+          "outcome",
+          "jssecurity:S5145",
+          "deferred"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-12-21T00:00:01.670Z",
+        "updatedAt": "2026-12-21T00:00:01.670Z",
+        "metadata": {
+          "type": "outcome",
+          "key": "2026-12-20|AaKJ8UctGQfYWVPx4OzT|deferred",
+          "night": "2026-12-20",
+          "issueKey": "AaKJ8UctGQfYWVPx4OzT",
+          "rule": "jssecurity:S5145",
+          "file": "controllers/api.js",
+          "tier": "T3",
+          "status": "deferred",
+          "reason": "night window closed while waiting for PR #16 on controllers/api.js",
+          "pr": null,
+          "summary": null
+        }
+      }
+    },
+    {
+      "id": "memop_755fcb38-e6d6-47df-bf1a-fb236d443fcd",
+      "kind": "record.put",
+      "createdAt": "2026-12-21T00:00:07.291Z",
+      "memoryId": "mem_d7124982-1c7a-4419-8323-322dcea0b307",
+      "after": {
+        "id": "mem_d7124982-1c7a-4419-8323-322dcea0b307",
+        "kind": "semantic",
+        "scope": "global",
+        "content": "2026-12-20: open issues 45 -> 38, 7 merged, 7 verified fixed, 38 need a human",
+        "tags": [
+          "night-crew",
+          "night-summary"
+        ],
+        "importance": 0.6,
+        "createdAt": "2026-12-21T00:00:07.289Z",
+        "updatedAt": "2026-12-21T00:00:07.289Z",
+        "metadata": {
+          "type": "night-summary",
+          "key": "2026-12-20|summary",
+          "night": "2026-12-20",
+          "before": 45,
+          "after": 38,
+          "merged": 7,
+          "verifiedFixed": 7,
+          "needsYou": 38,
+          "failures": 4,
+          "crashesSurvived": 6,
+          "costUsd": 0.0423
+        }
+      }
     }
   ],
   "seal": {
     "algorithm": "sha256-canonical-json",
-    "chainHead": "fbab4ff81b1ead34a698722202662c7239da4eafa0e3d7e64ded6bd226147a62",
-    "bundleHash": "016d17db2339e668eb2912f690d95eb5d865b480e1a9e5a66c795e4d84adc61b"
+    "chainHead": "d4a2d072ec37451ae5554445b062080e02de8dd56bdcdf211b28743a03f511ba",
+    "bundleHash": "c3bd9c1aff477c6462bc9b6e657a6af775f07f1105fae911b6de2fd154127157"
   }
 }
