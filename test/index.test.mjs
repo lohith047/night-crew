@@ -25,6 +25,8 @@ test("parseArgs", () => {
   assert.equal(parseArgs(["report"]).label, undefined);
   assert.throws(() => parseArgs(["run", "--label", "x"]), /unknown argument/);
   assert.equal(parseArgs(["report", "--repost"]).repost, true);
+  assert.equal(parseArgs(["report", "--repost", "report fix", "--night", "2026-12-20"]).repost, "report fix");
+  assert.equal(parseArgs(["report", "--repost", "--night", "2026-12-20"]).repost, true);
   assert.throws(() => parseArgs(["run", "--repost"]), /unknown argument/);
   assert.equal(parseArgs(["night", "--resume"]).resume, true);
   assert.equal(parseArgs(["report", "--night", "2026-12-19"]).night, "2026-12-19");

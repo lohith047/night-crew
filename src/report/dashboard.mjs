@@ -47,7 +47,7 @@ details ul{margin:0;padding-left:18px}details li{margin:8px 0}
 .timeline{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--line)}
 .timeline li{position:relative;margin:0 0 10px;padding-left:12px}.timeline li:before{content:"";position:absolute;left:-21px;top:7px;width:10px;height:10px;border-radius:50%;background:var(--muted)}
 .timeline time{font-variant-numeric:tabular-nums;font-weight:700;margin-right:8px}
-.k-merge:before,.k-verify:before{background:var(--good)!important}.k-chaos:before,.k-crash:before{background:var(--bad)!important}.k-pause:before{background:var(--warn)!important}.k-start:before,.k-end:before{background:var(--accent)!important}
+.k-merge:before,.k-verify:before{background:var(--good)!important}.k-chaos:before,.k-crash:before{background:var(--bad)!important}.k-pause:before,.k-incident:before{background:var(--warn)!important}.k-start:before,.k-end:before{background:var(--accent)!important}
 footer{color:var(--muted);font-size:.9rem;margin-top:22px}footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 8px}
 `;
 
@@ -88,6 +88,12 @@ function morning(d) {
 function wrong(d) {
   if (!d.failures.length) return `<p>Nothing failed tonight.</p>`;
   return `<ul>${d.failures.map((f) => `<li>${link(f.what, f.url)}<span class="detail">${esc(f.why)}</span></li>`).join("")}</ul>`;
+}
+
+// Outages the crew rode out on its own: shown for honesty, never counted as failures.
+function incidents(d) {
+  if (!d.incidents?.length) return "";
+  return `<section id="incidents"><h2>Incidents (recovered)</h2><ul>${d.incidents.map((i) => `<li>${esc(i.text)}</li>`).join("")}</ul></section>`;
 }
 
 function fixed(d) {
@@ -158,6 +164,7 @@ export function renderDashboard(d, { narrative, punchline, links }) {
 <section id="numbers" aria-label="The night in numbers"><div class="cards">${cards(d)}</div></section>
 <section id="issues"><h2>Open issues on master</h2>${bars(d)}</section>
 <section id="wrong" class="${d.failures.length ? "has" : ""}"><h2>What went wrong${d.failures.length ? ` (${d.failures.length})` : ""}</h2>${wrong(d)}</section>
+${incidents(d)}
 <section id="fixed"><h2>Fixed tonight (${d.fixed.length})</h2>${fixed(d)}</section>
 <section id="needs"><h2>Needs you (${d.needsCount})</h2>${needs(d)}</section>
 <section id="comic"><h2>The night, in four panels</h2>${renderComic(d, { punchline })}</section>

@@ -16,10 +16,49 @@ export const DEFAULT_DASHBOARD_BASE_URL = "https://lohith047.github.io/night-cre
 export const CREW_REPO = "lohith047/night-crew";
 export const CREW_SONAR_KEY = "lohith047_night-crew";
 export const REPOST_NOTE = "(re-post: new format)";
+export const repostNote = (reason) => (typeof reason === "string" && reason ? `(re-post: ${reason})` : REPOST_NOTE);
 
 const LINE = /^(\S+) \[([\w-]+)\](?: task=(\S+))?(?: step=(\d+))?(?: attempt=(\d+))? event=(\w+)(?: msg="(.*)")?$/;
 const ERROR_EVENTS = new Set(["WORKFLOW_FAILED", "MERGE_FAILED", "PATROL_ERROR", "SCOUT_FAILED", "KILL_INCOMPLETE", "END_COUNTS_FAILED", "GATE_TIMEOUT", "HEARTBEAT_FAILED"]);
 const EARLY_END_MS = 10 * 60_000;
+// Patrol or Scout work that succeeded: a PATROL_ERROR followed by one of these has recovered.
+const RECOVERY_EVENTS = new Set(["SCOUT_DONE", "MERGED", "VERIFIED_FIXED", "VERIFY_FAILED", "PATROL_TESTS_PASSED", "PATROL_REBASE_PUSHED", "PATROL_REBASE_DONE"]);
+const NETWORK_WORDS = ["unable to access", "could not resolve", "failed to connect", "timed out", "network", "econnreset", "enotfound"];
+
+// Groups PATROL_ERRORs into incidents. An incident is recovered when patrol or Scout succeeds after its
+// last error; recovered incidents are not failures. Returns { recovered, unrecovered } (unrecovered as
+// the raw error events).
+export function patrolIncidents(events) {
+  const recovered = [];
+  let open = null;
+  for (const e of events) {
+    if (e.event === "PATROL_ERROR") {
+      open ??= { errors: [] };
+      open.errors.push(e);
+    } else if (open && RECOVERY_EVENTS.has(e.event)) {
+      recovered.push({ ...open, recoveredAt: e.at });
+      open = null;
+    }
+  }
+  return { recovered: recovered.map(describeIncident), unrecovered: open ? open.errors : [] };
+}
+
+function describeIncident({ errors, recoveredAt }) {
+  const first = errors[0].at;
+  const last = errors.at(-1).at;
+  const network = errors.some((e) => NETWORK_WORDS.some((w) => e.msg.toLowerCase().includes(w)));
+  const when = istTime(first) === istTime(last) ? `at ${istTime(first)} IST` : `${istTime(first)}–${istTime(last)} IST`;
+  const what = network ? "Network down" : "Patrol errors";
+  const detail = network ? `git could not reach GitHub; ${plural(errors.length, "patrol error")}` : plural(errors.length, "patrol error");
+  return {
+    from: first,
+    to: last,
+    recoveredAt,
+    errors: errors.length,
+    network,
+    text: `${what} ${when} (${detail}); crew kept running; patrol succeeded again at ${istTime(recoveredAt)} IST.`,
+  };
+}
 
 export function parseLog(text) {
   const events = [];
@@ -95,8 +134,8 @@ const AFTER_CHAOS_MS = 10 * 60_000;
 const sonarIssueUrl = (project, key) => `https://sonarcloud.io/project/issues?id=${encodeURIComponent(project)}&open=${encodeURIComponent(key)}`;
 
 // Rows never show raw issue keys: a task is "app.js:42 · parseInt → Number.parseInt", with its PR link.
-function timelineItems(events, chaos, { byId, prUrl, scrub }) {
-  const items = [];
+function timelineItems(events, chaos, { byId, prUrl, scrub, incidents = [] }) {
+  const items = incidents.map((i) => ({ at: i.from, kind: "incident", text: `Recovered incident: ${i.text}` }));
   const row = (e, kind, text, t) => items.push({ at: e.at, kind, text, url: t ? prUrl(t) : null, linkText: t?.pr?.number ? `PR #${t.pr.number}` : null });
   const label = (e) => {
     const t = e.task ? byId.get(e.task) : null;
@@ -248,10 +287,14 @@ export function reportData(state, { logText = "", chaosKills = [] } = {}) {
   const scrub = (text) => keys.reduce((s, k) => s.replaceAll(k, keyLabels.get(k)), String(text ?? ""));
   const label = (t) => issueLabel(t.issue);
 
+  // A recovered network or patrol outage is an incident, never a failure.
+  const { recovered: incidents, unrecovered } = patrolIncidents(events);
+  const unrecoveredSet = new Set(unrecovered);
+  const failedTasks = state.tasks.filter((t) => t.status === "failed" || t.status === "needs_human_review");
   const failures = [
-    ...state.tasks.filter((t) => t.status === "failed" || t.status === "needs_human_review").map((t) => ({ what: label(t), action: `Check the stopped fix: ${label(t)}`, why: scrub(t.reason ?? t.status), url: prUrl(t) })),
+    ...failedTasks.map((t) => ({ what: label(t), action: `Check the stopped fix: ${label(t)}`, why: scrub(t.reason ?? t.status), url: prUrl(t) })),
     ...state.tasks.filter((t) => t.verify?.status === "still_open").map((t) => ({ what: `${label(t)}: merged but still open on master`, action: `Check PR #${t.pr?.number}: ${label(t)} is still open on master`, why: "SonarCloud still reports the issue after re-analysis", url: prUrl(t) })),
-    ...events.filter((e) => ERROR_EVENTS.has(e.event)).map((e) => {
+    ...events.filter((e) => ERROR_EVENTS.has(e.event) && (e.event !== "PATROL_ERROR" || unrecoveredSet.has(e))).map((e) => {
       const what = `${humanEvent(e.event)} at ${istTime(e.at)} IST${e.task && byId.has(e.task) ? ` (${label(byId.get(e.task))})` : ""}`;
       return { what: what.charAt(0).toUpperCase() + what.slice(1), action: `Check the ${what}`, why: scrub(tidy(e.msg)), url: null };
     }),
@@ -271,13 +314,24 @@ export function reportData(state, { logText = "", chaosKills = [] } = {}) {
   const crashes = events.filter((e) => e.event === "WORKER_EXITED").length;
   const chaosTests = Math.max(numbers.chaosKills, chaos.length);
 
-  // Your 5-minute morning: what broke first, then by impact (security, reliability, the rest); a ready
-  // PR goes before an undecided group of the same kind. Plain, verb-first, no keys or raw reasons.
-  const ranked = [
-    ...state.tasks.filter((t) => t.status === "ready").map((t) => ({ text: `Review PR #${t.pr?.number}: ${label(t)}`, detail: `${t.tier} fix, quality gate green`, url: prUrl(t), rank: [QUALITY[TIER_TYPE[t.tier]] ?? 2, 0, 0, 0] })),
-    ...topicActions(groups),
-  ].sort(byRank);
-  const actions = [...failures.map((f) => ({ text: f.action, detail: f.why, url: f.url ?? "#wrong" })), ...ranked.map(({ text, detail, url }) => ({ text, detail, url }))].slice(0, 3);
+  // Your 5-minute morning: anything that really broke, then (a) PRs ready for review, (b) the deferred
+  // fixes they unblock, (c) the needs-you groups by impact (security, reliability, the rest). Recovered
+  // incidents never. Plain, verb-first, no keys or raw reasons.
+  const ready = state.tasks.filter((t) => t.status === "ready").sort((a, b) => (a.pr?.number ?? 0) - (b.pr?.number ?? 0));
+  const readyActions = ready.map((t) => ({ text: `Review PR #${t.pr?.number}: ${label(t)}`, detail: `${t.tier} fix, quality gate green`, url: prUrl(t) }));
+  const blockedBy = new Map();
+  for (const t of state.tasks.filter((x) => x.status === "deferred")) {
+    const m = /waiting for PR #(\d+)/.exec(t.reason ?? "");
+    if (!m) continue;
+    if (!blockedBy.has(m[1])) blockedBy.set(m[1], []);
+    blockedBy.get(m[1]).push(t);
+  }
+  const unblockActions = [...blockedBy.entries()].map(([pr, tasks]) => {
+    const files = [...new Set(tasks.map((t) => t.issue.file))].join(", ");
+    return { text: `Merge or close PR #${pr} to unblock ${plural(tasks.length, "deferred fix", "deferred fixes")} on ${files}`, detail: "they wait under the one-open-PR-per-file rule and run on the next night", url: "#needs-deferred" };
+  });
+  const groupActions = topicActions(groups).sort(byRank).map(({ text, detail, url }) => ({ text, detail, url }));
+  const actions = [...failures.map((f) => ({ text: f.action, detail: f.why, url: f.url ?? "#wrong" })), ...readyActions, ...unblockActions, ...groupActions].slice(0, 3);
 
   const before = numbers.baseline?.total;
   const after = numbers.endCounts?.total;
@@ -294,6 +348,8 @@ export function reportData(state, { logText = "", chaosKills = [] } = {}) {
     numbers,
     fixed,
     failures,
+    failedFixes: failedTasks.length,
+    incidents,
     needsGroups: groups,
     needsCount,
     // kept for the comparison with earlier nights (memory stores crashesSurvived)
@@ -304,7 +360,7 @@ export function reportData(state, { logText = "", chaosKills = [] } = {}) {
     crashesSurvived: chaosTests + crashes,
     pauses: state.claudePauses ?? [],
     actions,
-    timelineItems: timelineItems(events, chaos, { byId, prUrl, scrub }),
+    timelineItems: timelineItems(events, chaos, { byId, prUrl, scrub, incidents }),
     startedAt: state.startedAt,
     endedAt: state.endedAt ?? null,
     endedEarly,
@@ -481,7 +537,7 @@ export async function generateReport(ctx, { voice = writeNarrative, punchlineVoi
   if (repost) {
     if (current.repostedAt) discord = { sent: false, reason: "already re-posted" };
     else {
-      discord = await post(REPOST_NOTE);
+      discord = await post(repostNote(repost));
       if (discord.sent) {
         ctx.store.update((s) => {
           s.report = { ...s.report, repostedAt: ctx.now().toISOString() };

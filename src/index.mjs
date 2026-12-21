@@ -43,7 +43,7 @@ export function parseArgs(argv) {
     else if (arg === "--limit") opts.limit = Number(rest[++i]);
     else if (arg === "--resume") opts.resume = true;
     else if (arg === "--night") opts.night = rest[++i];
-    else if (arg === "--repost" && command === "report") opts.repost = true;
+    else if (arg === "--repost" && command === "report") opts.repost = rest[i + 1] && !rest[i + 1].startsWith("--") ? rest[++i] : true;
     else if (arg === "--fresh-narrative" && command === "report") opts.freshNarrative = true;
     else if (arg === "--label" && command === "report") opts.label = rest[++i] ?? "";
     else throw new Error(`unknown argument ${arg}`);

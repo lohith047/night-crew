@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { functionModel } from "@future-agi/omega-core/testing";
 import { FALLBACK_NARRATIVE, factsInWords, sanitizeNarrative, sanitizePunchline, writeNarrative, writePunchline } from "../src/agents/reporter.mjs";
-import { compareNights, enrichSkipped, generateReport, heartbeatText, nightEndText, parseLog, reportData, resumeText, summaryNumbers, tidy } from "../src/crew/report.mjs";
+import { compareNights, enrichSkipped, generateReport, heartbeatText, nightEndText, parseLog, patrolIncidents, reportData, repostNote, resumeText, summaryNumbers, tidy } from "../src/crew/report.mjs";
 import { BUBBLE_TEXT_WIDTH, MAX_BUBBLE_LINES, comicScript, renderComic, textWidth, wrap } from "../src/report/comic.mjs";
 import { isTestPath, issueLabel, ruleShort, topicOf } from "../src/report/rules.mjs";
 import { renderDashboard, renderIndex } from "../src/report/dashboard.mjs";
@@ -135,13 +135,13 @@ test("the 5-minute morning: plain verb-first actions ordered by impact (security
   });
   const d = reportData(ctx.store.load());
   assert.deepEqual(d.actions.map((a) => [a.text, a.url]), [
+    ["Review PR #9: controllers/api.js:10 · parseInt → Number.parseInt", "https://github.com/lohith047/hackathon-starter/pull/9"],
     ["Review 3 URL-validation security issues (SSRF risk)", "#needs-request-url-validation-changes-outbound"],
     ["Look at 1 CI-workflow warning (Night Crew never edits .github/)", "#needs-ci-workflow-file-github"],
-    ["Review PR #9: controllers/api.js:10 · parseInt → Number.parseInt", "https://github.com/lohith047/hackathon-starter/pull/9"],
   ]);
-  assert.equal(d.actions[0].detail, "in controllers/api.js, controllers/ai.js");
+  assert.equal(d.actions[1].detail, "in controllers/api.js, controllers/ai.js");
   for (const a of d.actions) {
-    assert.match(a.text, /^(Review|Look at|Check) /, "verb first");
+    assert.match(a.text, /^(Review|Look at|Check|Merge or close) /, "verb first");
     assert.doesNotMatch(a.text, /\*|needs_human_review|;|Request URL validation changes/, "no globs or raw reasons");
   }
   const empty = reportData(makeCtx().ctx.store.load());
@@ -489,6 +489,83 @@ test("report text is plain English: no superstep, fix_1, phase or key=value inte
   const html = renderDashboard(d, { narrative: "n", links: LINKS });
   const timeline = html.slice(html.indexOf('id="timeline"'), html.indexOf('id="footer"'));
   assert.doesNotMatch(timeline, /superstep|fix_1|\bphase\b/);
+});
+
+// The official night's shape: merged fixes, two ready T3 PRs, three fixes deferred behind PR #16, and a
+// Wi-Fi outage (four patrol errors) that recovered on its own.
+function recoveredNight() {
+  const { ctx } = makeCtx();
+  const issue = (key, file, line, rule) => ({ key, rule, file, line, message: "m" });
+  queueTask(ctx, { id: "M1", status: "merged", step: 10, stepName: "finished", pr: { number: 9 }, verify: { status: "fixed" }, issue: issue("M1", "app.js", 42, "javascript:S7773") });
+  queueTask(ctx, { id: "R16", tier: "T3", status: "ready", step: 10, stepName: "finished", pr: { number: 16 }, issue: issue("R16", "controllers/api.js", 30, "jssecurity:S5145") });
+  queueTask(ctx, { id: "R17", tier: "T3", status: "ready", step: 10, stepName: "finished", pr: { number: 17 }, issue: issue("R17", "controllers/ai.js", 12, "javascript:S5332") });
+  for (const n of [1, 2, 3]) queueTask(ctx, { id: `D${n}`, status: "deferred", reason: "night window closed while waiting for PR #16 on controllers/api.js", issue: issue(`D${n}`, "controllers/api.js", 100 + n, "javascript:S7773") });
+  ctx.store.update((s) => {
+    s.endedAt = T(6, 0);
+    s.windowEnd = T(6, 0);
+    s.scout.skipped = [{ issueKey: "U1", reason: "needs_human_review: SSRF needs an allowlist", rule: "jssecurity:S5144", file: "controllers/api.js", line: 7, type: "VULNERABILITY", severity: "MAJOR" }];
+  });
+  const err = (h, m) => `${T(h, m)} [crew] event=PATROL_ERROR msg="fetch: git fetch failed (exit 128): fatal: unable to access 'https://github.com/x/y/'"`;
+  appendFileSync(ctx.logger.file, [`${T(2, 0)} [crew] event=NIGHT_START msg="x"`, err(3, 15), err(3, 16), `${T(3, 20)} [crew] event=HEARTBEAT msg="queue=0"`, err(3, 21), err(3, 36), `${T(3, 37)} [scout] event=SCOUT_DONE msg="fetched=38"`].join("\n") + "\n");
+  return { ctx, d: reportData(ctx.store.load(), { logText: readFileSync(ctx.logger.file, "utf8") }) };
+}
+
+test("patrolIncidents: errors followed by a successful patrol or Scout round are recovered incidents", () => {
+  const ev = (h, m, event, msg = "") => ({ at: T(h, m), event, msg, task: null });
+  const { recovered, unrecovered } = patrolIncidents([ev(3, 15, "PATROL_ERROR", "unable to access"), ev(3, 36, "PATROL_ERROR", "unable to access"), ev(3, 37, "SCOUT_DONE"), ev(4, 0, "PATROL_ERROR", "gh: boom"), ev(4, 5, "MERGED"), ev(5, 0, "PATROL_ERROR", "x")]);
+  assert.deepEqual(recovered.map((i) => i.text), [
+    "Network down 08:45–09:06 IST (git could not reach GitHub; 2 patrol errors); crew kept running; patrol succeeded again at 09:07 IST.",
+    "Patrol errors at 09:30 IST (1 patrol error); crew kept running; patrol succeeded again at 09:35 IST.",
+  ]);
+  assert.equal(unrecovered.length, 1, "an error never followed by success stays a failure");
+  assert.deepEqual(patrolIncidents([]), { recovered: [], unrecovered: [] });
+});
+
+test("recovered patrol errors are incidents, never failures, morning actions or a warning colour", () => {
+  const { d } = recoveredNight();
+  assert.deepEqual(d.failures, []);
+  assert.equal(d.failedFixes, 0);
+  assert.deepEqual(d.incidents.map((i) => i.text), ["Network down 08:45–09:06 IST (git could not reach GitHub; 4 patrol errors); crew kept running; patrol succeeded again at 09:07 IST."]);
+  assert.deepEqual(d.actions.map((a) => a.text), [
+    "Review PR #16: controllers/api.js:30 · log injection",
+    "Review PR #17: controllers/ai.js:12 · clear-text http:// URL",
+    "Merge or close PR #16 to unblock 3 deferred fixes on controllers/api.js",
+  ]);
+  assert.equal(d.actions[2].url, "#needs-deferred");
+  for (const a of d.actions) assert.doesNotMatch(`${a.text} ${a.detail}`, /network|patrol|incident|error/i);
+  assert.equal(embedColor(d), COLORS.green, "merged and nothing failed: green, whatever the incidents");
+  const html = renderDashboard(d, { narrative: "n", links: LINKS });
+  assert.match(html, /<h2>What went wrong<\/h2><p>Nothing failed tonight\.<\/p>/);
+  assert.match(html, /<section id="incidents"><h2>Incidents \(recovered\)<\/h2><ul><li>Network down 08:45–09:06 IST/);
+  assert.ok(html.indexOf('id="wrong"') < html.indexOf('id="incidents"') && html.indexOf('id="incidents"') < html.indexOf('id="fixed"'));
+  assert.match(html, /class="k-incident">.*Recovered incident: Network down/);
+  // Only one stand-alone incident section, and a night without incidents has none.
+  assert.doesNotMatch(renderDashboard(reportData(makeCtx().ctx.store.load()), { narrative: "n", links: LINKS }), /id="incidents"/);
+});
+
+test("0 failed fixes and recovered patrol errors produce no 'failed' or 'stalled' claim in the narrative", () => {
+  const { d } = recoveredNight();
+  const facts = factsInWords(d);
+  assert.match(facts, /Fixes that failed or stalled: none\./);
+  assert.match(facts, /Recovered incidents \(not failures\): the network dropped/);
+  const claims = (text) => (text.match(/[^.!?]+[.!?]*/g) ?? []).filter((s) => /\b(fail\w*|stall\w*)\b/i.test(s) && !/\b(no|nothing|none|never|not|without)\b|n't\b/i.test(s));
+  assert.deepEqual(claims(facts.replace(/^Fixes that failed or stalled: none\./m, "")), []);
+  const model = "Some fixes failed or stalled when the network dropped. Nothing failed in the end, and the crew kept going. The day shift gets a tidier repo.";
+  const out = sanitizeNarrative(model, { noFailures: true });
+  assert.equal(out, "Nothing failed in the end, and the crew kept going. The day shift gets a tidier repo.");
+  assert.deepEqual(claims(out), []);
+  assert.match(sanitizeNarrative(model), /Some fixes failed/, "real failures may still be reported when there are some");
+});
+
+test("re-post reasons: --repost <reason> sets the footer note", async () => {
+  assert.equal(repostNote("report fix"), "(re-post: report fix)");
+  assert.equal(repostNote(true), "(re-post: new format)");
+  const { ctx } = makeCtx();
+  seedNight(ctx);
+  const posts = [];
+  ctx.clients.discord = { send: async (p) => (posts.push(p), { sent: true }) };
+  await generateReport(ctx, { voice: async () => "Fine night.", punchlineVoice: async () => null, repost: "report fix" });
+  assert.match(posts[0].embeds[0].footer.text, /· \(re-post: report fix\)$/);
 });
 
 test("rule descriptions: short human names, topics and labels", () => {
