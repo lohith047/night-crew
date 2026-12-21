@@ -372,6 +372,37 @@ test("generateReport writes the dashboard to runs/reports and docs/, posts once,
   assert.match(renderIndex([]), /No nights yet\./);
 });
 
+test("a test night is labelled on its page and in the index; official pages and numbers are untouched", async () => {
+  const { ctx, root } = makeCtx();
+  seedNight(ctx);
+  const voice = async () => "Short test.";
+  const punchlineVoice = async () => null;
+  ctx.clients.discord = { send: async () => ({ sent: true }) };
+  mkdirSync(join(root, "docs", "nights"), { recursive: true });
+  const official = '<meta name="nc-night" content="2026-12-20"><meta name="nc-headline" content="45 → 38 issues">';
+  writeFileSync(join(root, "docs", "nights", "2026-12-20.html"), official);
+  const numbersOf = (s) => JSON.stringify([s.startedAt, s.endedAt, s.baseline, s.endCounts, s.metrics, s.usage, s.scout, s.tasks, s.claudePauses]);
+  const before = numbersOf(ctx.store.load());
+  const res = await generateReport(ctx, { voice, punchlineVoice, label: "Test run" });
+  const html = readFileSync(res.files.html, "utf8");
+  assert.match(html, /<p class="eyebrow">Night Crew · Test run · 19 Dec 2026<\/p>/);
+  assert.match(html, /<title>Night Crew · Test run · 19 Dec 2026<\/title>/);
+  assert.match(html, /<meta name="nc-label" content="Test run">/);
+  assert.doesNotMatch(html, /Night of 19 Dec 2026/);
+  const index = readFileSync(join(root, "docs", "index.html"), "utf8");
+  assert.match(index, /<b>Test run · 19 Dec 2026<\/b>/);
+  assert.match(index, /<b>Night of 20 Dec 2026<\/b>/);
+  assert.equal(readFileSync(join(root, "docs", "nights", "2026-12-20.html"), "utf8"), official, "other nights' pages are never rewritten");
+  const after = ctx.store.load();
+  assert.equal(after.runLabel, "Test run");
+  assert.equal(numbersOf(after), before, "no number in state changes");
+  // The label sticks on later regenerations; an empty label removes it.
+  await generateReport(ctx, { voice, punchlineVoice });
+  assert.match(readFileSync(res.files.html, "utf8"), /Test run · 19 Dec 2026/);
+  await generateReport(ctx, { voice, punchlineVoice, label: "" });
+  assert.match(readFileSync(res.files.html, "utf8"), /Night Crew · Night of 19 Dec 2026/);
+});
+
 test("generateReport: failing voices fall back, a failing post is retried next time, old skips are enriched", async () => {
   const { ctx } = makeCtx({ issues: [sonarIssue("S1", { component: "lohith047_hackathon-starter:.github/workflows/x.yml", line: 3, rule: "githubactions:S7631" })] });
   seedNight(ctx);

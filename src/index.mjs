@@ -45,6 +45,7 @@ export function parseArgs(argv) {
     else if (arg === "--night") opts.night = rest[++i];
     else if (arg === "--repost" && command === "report") opts.repost = true;
     else if (arg === "--fresh-narrative" && command === "report") opts.freshNarrative = true;
+    else if (arg === "--label" && command === "report") opts.label = rest[++i] ?? "";
     else throw new Error(`unknown argument ${arg}`);
   }
   if (!["run", "status", "supervise", "night", "tick", "report", "trace"].includes(command)) throw new Error(`unknown command ${command}`);
@@ -277,7 +278,7 @@ export async function main(argv, { root = process.cwd(), env = process.env, out 
     const rctx = buildContext({ root, env, nightId, ...(fetch ? { fetch } : {}) });
     attachModels(rctx, provider ?? anthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, model: rctx.config.omega.model }));
     await attachMemory(rctx);
-    const res = await generateReport(rctx, { repost: opts.repost, freshNarrative: opts.freshNarrative });
+    const res = await generateReport(rctx, { repost: opts.repost, freshNarrative: opts.freshNarrative, ...(opts.label === undefined ? {} : { label: opts.label }) });
     await rctx.flushTrace?.().catch(() => {});
     out(`${res.data.headline}\n${res.files.html}\n${res.files.docsPage}\n${res.url}\ndiscord: ${res.discord.sent ? (opts.repost ? "re-posted" : "posted") : res.discord.reason}`);
     return 0;

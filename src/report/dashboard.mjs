@@ -142,14 +142,17 @@ function footer(d, links) {
 <p>Log timestamps are UTC; this page shows IST. Every number on this page comes from Night Crew's saved state and run log; the model only wrote the words.</p></footer>`;
 }
 
+// "Night of 20 Dec 2026", or "Test run · 19 Dec 2026" for a labelled night.
+export const nightTitle = (nightId, label) => (label ? `${label} · ${nightDate(nightId)}` : `Night of ${nightDate(nightId)}`);
+
 // links: { runLog, trace, sonarTarget, sonarCrew, repo, index }
 export function renderDashboard(d, { narrative, punchline, links }) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="nc-night" content="${esc(d.nightId)}"><meta name="nc-headline" content="${esc(d.headline)}">
-<title>Night Crew · Night of ${esc(nightDate(d.nightId))}</title>
+<meta name="nc-night" content="${esc(d.nightId)}"><meta name="nc-headline" content="${esc(d.headline)}">${d.runLabel ? `<meta name="nc-label" content="${esc(d.runLabel)}">` : ""}
+<title>Night Crew · ${esc(nightTitle(d.nightId, d.runLabel))}</title>
 <style>${CSS}</style></head><body><main>
-<header id="header"><p class="eyebrow">Night Crew · Night of ${esc(nightDate(d.nightId))}</p><p class="shift">${esc(d.shift)} · ${esc(d.repo)}</p></header>
+<header id="header"><p class="eyebrow">Night Crew · ${esc(nightTitle(d.nightId, d.runLabel))}</p><p class="shift">${esc(d.shift)} · ${esc(d.repo)}</p></header>
 <section id="headline"><h1>${esc(d.headline)}</h1><p class="voice">${esc(narrative)}</p></section>
 <section id="morning"><h2>Your 5-minute morning</h2>${morning(d)}</section>
 <section id="numbers" aria-label="The night in numbers"><div class="cards">${cards(d)}</div></section>
@@ -168,7 +171,7 @@ ${footer(d, links)}
 // docs/index.html: every night, newest first. nights: [{ nightId, headline, href }]
 export function renderIndex(nights) {
   const sorted = [...nights].sort((a, b) => b.nightId.localeCompare(a.nightId));
-  const items = sorted.map((n) => `<li><a href="${esc(n.href)}"><b>Night of ${esc(nightDate(n.nightId))}</b></a><span class="detail">${esc(n.headline)}</span></li>`).join("");
+  const items = sorted.map((n) => `<li><a href="${esc(n.href)}"><b>${esc(nightTitle(n.nightId, n.label))}</b></a><span class="detail">${esc(n.headline)}</span></li>`).join("");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Night Crew · every night</title><style>${CSS}#nights ul{list-style:none;margin:0;padding:0}#nights li{padding:12px 0;border-bottom:1px solid var(--line)}</style></head><body><main>

@@ -247,6 +247,8 @@ export const STATE_SCHEMA = {
     claudePauses: { type: "array", items: { type: "object" } },
     // Morning report record: { generatedAt, narrative, files, discordPostedAt }.
     report: { type: ["object", "null"] },
+    // A label for a night that was not a normal overnight run, e.g. "Test run"; shown on its dashboard.
+    runLabel: optStr,
   },
 };
 

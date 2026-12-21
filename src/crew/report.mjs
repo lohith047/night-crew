@@ -309,6 +309,7 @@ export function reportData(state, { logText = "", chaosKills = [] } = {}) {
     endedAt: state.endedAt ?? null,
     endedEarly,
     shift: shiftText(state.startedAt, state.endedAt ?? null),
+    runLabel: state.runLabel ?? null,
   };
 }
 
@@ -405,8 +406,9 @@ function writeDocs(docsDir, nightId, html) {
     .map((f) => {
       const text = readFileSync(join(docsDir, "nights", f), "utf8");
       const headline = /<meta name="nc-headline" content="([^"]*)">/.exec(text)?.[1] ?? "";
+      const label = /<meta name="nc-label" content="([^"]*)">/.exec(text)?.[1] ?? null;
       const decoded = headline.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-      return { nightId: f.slice(0, 10), headline: decoded, href: `nights/${f}` };
+      return { nightId: f.slice(0, 10), headline: decoded, label, href: `nights/${f}` };
     });
   const index = join(docsDir, "index.html");
   writeFileSync(index, renderIndex(nights));
@@ -417,9 +419,15 @@ function writeDocs(docsDir, nightId, html) {
 // punchline are kept in state (model calls happen once per night) and every post is recorded.
 // `repost: true` posts one extra embed marked "(re-post: new format)", once per night.
 // `freshNarrative: true` ignores the cached narrative once and writes a new one.
-export async function generateReport(ctx, { voice = writeNarrative, punchlineVoice = writePunchline, repost = false, freshNarrative = false } = {}) {
+// `label` (e.g. "Test run") marks the night on its dashboard and in the index; it changes no numbers.
+export async function generateReport(ctx, { voice = writeNarrative, punchlineVoice = writePunchline, repost = false, freshNarrative = false, label } = {}) {
   const log = (event, msg) => ctx.logger.log({ agent: "reporter", event, msg });
   if (!ctx.store.load()) throw new Error(`no saved state for night ${ctx.nightId}`);
+  if (label !== undefined) {
+    ctx.store.update((s) => {
+      s.runLabel = label || null;
+    });
+  }
   // The report is the end of the night: anything memory has not recorded yet is recorded now.
   await syncOutcomes(ctx);
   await enrichSkipped(ctx);
