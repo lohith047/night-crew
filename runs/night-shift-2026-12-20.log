@@ -318,3 +318,6 @@
 2026-12-21T00:00:07.297Z [reporter] event=REPORT_WRITTEN msg="45 → 38 issues · 7 merged · 5 chaos tests survived · 1 crash recovered; https://lohith047.github.io/night-crew/nights/2026-12-20.html"
 2026-12-21T00:00:07.354Z [supervisor] event=WORKER_DONE msg="worker pid 10020 finished the night"
 2026-12-21T00:00:07.355Z [supervisor] event=SUPERVISOR_END msg="starts=7 chaos_kills=5 crashes=1"
+2026-12-21T16:11:06.845Z [reporter] event=REPORT_WRITTEN msg="45 → 38 issues · 7 merged · 5 chaos tests survived · 1 crash recovered; https://lohith047.github.io/night-crew/nights/2026-12-20.html"
+2026-12-21T16:11:27.380Z [reporter] event=REPORT_REPOSTED msg="dashboard announcement re-posted to Discord in the new format"
+2026-12-21T16:11:27.397Z [reporter] event=REPORT_WRITTEN msg="45 → 38 issues · 7 merged · 5 chaos tests survived · 1 crash recovered; https://lohith047.github.io/night-crew/nights/2026-12-20.html"
