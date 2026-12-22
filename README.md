@@ -36,10 +36,6 @@ All times are IST; the log's timestamps are UTC.
   pull-the-plug (23:22), each followed by a restart and a `RESUMED`, with nothing redone. 40 heartbeats in the log.
 - **Memory.** Omega memory gave Tirion lessons from the test day before each fix (`MEMORY_LESSON` lines in the log).
 
-The morning report was regenerated on 2026-12-21 after fixing how recovered network errors were ranked; numbers
-unchanged; the original page is kept at
-[`runs/reports/morning-2026-12-20.original.html`](runs/reports/morning-2026-12-20.original.html).
-
 ### The two runs
 
 - **2026-12-19 was a test day, not a full night.** Two short proof runs (14:54 and 15:05), then a 30-minute supervised
@@ -261,6 +257,9 @@ GitHub Pages: **Settings → Pages → Build and deployment → Source: "Deploy 
   [`runs/traces/2026-12-20.jsonl`](runs/traces/2026-12-20.jsonl), dashboard
   [`runs/reports/morning-2026-12-20.html`](runs/reports/morning-2026-12-20.html) /
   [on GitHub Pages](https://lohith047.github.io/night-crew/nights/2026-12-20.html).
+  - The morning report was regenerated on 2026-12-21 after fixing how recovered network errors were ranked; numbers
+    unchanged; the original page is kept at
+    [`runs/reports/morning-2026-12-20.original.html`](runs/reports/morning-2026-12-20.original.html).
 - **Test day (2026-12-19):** log [`runs/night-shift-2026-12-19.log`](runs/night-shift-2026-12-19.log), trace
   [`runs/traces/2026-12-19.jsonl`](runs/traces/2026-12-19.jsonl), dashboard
   [on GitHub Pages](https://lohith047.github.io/night-crew/nights/2026-12-19.html). All nights:
