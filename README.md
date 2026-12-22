@@ -65,6 +65,9 @@ unchanged; the original page is kept at
 - **Pull the plug.** At 23:22 the operator killed the worker in Task Manager. The supervisor restarted it 10 s later
   (`WORKER_EXITED` → `WORKER_START` → `STALE_LOCK` → `RESUMED`). The dashboard counts this as "1 crash recovered",
   separately from the chaos tests, because the supervisor did not cause it: it is the manual pull-the-plug test.
+  The fixes were already done by then, so this kill landed during patrol. For a kill in the middle of a task, see the
+  [test-day log](https://github.com/lohith047/night-crew/blob/main/runs/night-shift-2026-12-19.log#L108-L120) at
+  19:10 IST: the worker was killed while Tirion was writing a fix, resumed that task and finished it.
 
 ### Why it stopped opening PRs after the first 20 minutes
 
@@ -111,7 +114,7 @@ Every role is a real Omega `agent()` with its own closed tool allowlist, run thr
 |---|---|---|
 | **Scout** | `get_candidates`, `submit_tiers` | After a deterministic pre-filter, sorts each candidate into T1 (maintainability), T2 (single-file reliability), T3 (simple single-file security) or *needs human review*, with a one-line reason, never above the issue's risk ceiling. Re-runs every 30 minutes; only new issues reach the model. |
 | **Fixer** | `prepare_branch`, `run_tirion_fix`, `commit_fix` | Branches from the latest `origin/master`, hands the fix to Tirion (with a lesson from memory when there is one), checks the diff touches only the issue's file, commits with hooks on. |
-| **Verifier** | `push_branch`, `open_draft_pr`, `wait_for_gate`, `mark_ready` (+ `give_up` on the final attempt) | Pushes, opens a draft PR on the fork, waits for SonarCloud's analysis of that exact commit. Green: ready. Red: a real `omega_handoff` routed back to the Fixer carrying the exact failing gate conditions. Red twice: comments the reason on the PR and stops. |
+| **Verifier** | `push_branch`, `open_draft_pr`, `wait_for_gate`, `mark_ready` (+ `give_up` on the final attempt) | Pushes, opens a draft PR on the fork, waits for SonarCloud's analysis of that exact commit. Green: ready. Red: a real `omega_handoff` routed back to the Fixer carrying the exact failing gate conditions. Red twice: comments the reason on the PR and stops. The red-gate path is covered by `test/workflow.test.mjs`; it was not needed on either live run, because every gate passed. |
 | **Reporter** | none | Writes one short handover paragraph (at most three sentences) in the voice of a tired-but-proud night-shift worker. It is told the night in words only; any sentence with a number, or calling a chaos test a crash, is dropped. Every number in the report comes from state. It may also add one comic punchline, sanitised the same way. |
 
 The agents run on Claude Haiku 5.5 through Omega's built-in `AnthropicMessagesProvider` (no sampling parameters
@@ -316,7 +319,8 @@ GitHub Pages: **Settings → Pages → Build and deployment → Source: "Deploy 
 
 - **Tirion** built the project: it wrote Night Crew's code, running Claude Opus 5.5 through a Claude plan. During the
   night it also writes the fixes headlessly with Claude Sonnet 5.5.
-- **Claude Code (Opus)** was used for planning, review and verification, not for writing project code.
+- **Claude Code (Opus)** was used for planning, review and verification, for editing the demo video (Remotion, with
+  synthesized sound effects), and for drafting the submission text. It was not used for writing project code.
 - **Claude Haiku 5.5** is the model behind the Omega agents (Scout, Fixer, Verifier, Reporter).
 
 ## License
